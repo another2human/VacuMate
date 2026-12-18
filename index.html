@@ -1,0 +1,198 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>VacuMate</title>
+  <meta name="description" content="VacuMate: local pattern editor and controller for VacuGlide 2.">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Crect width='40' height='40' rx='10' fill='%23d2fa7b'/%3E%3Cpath d='M8 20h6l4-9 5 18 4-9h5' stroke='%2317240a' stroke-width='3' fill='none'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="/styles.css">
+  <script type="module" src="/src/app.js?v=0.22.0"></script>
+</head>
+<body>
+<main class="app-shell">
+    <aside class="app-sidebar" aria-label="Application navigation">
+      <a class="brand" href="#live"><span class="brand-icon" aria-hidden="true">∿</span>VacuMate</a>
+      <nav class="workspace-tabs" aria-label="Workspace" role="tablist">
+        <button id="tab-live" type="button" data-view="live" role="tab" aria-controls="view-live" aria-selected="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h4l3-7 4 14 3-7h4"/></svg>Live control</button>
+        <button id="tab-scripts" type="button" data-view="scripts" role="tab" aria-controls="view-scripts" aria-selected="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16M4 12h16M4 19h16M8 3v4m8 3v4m-5 3v4"/></svg>Scripts</button>
+        <button id="tab-sequencer" type="button" data-view="sequencer" role="tab" aria-controls="view-sequencer" aria-selected="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h6v14H3zM11 5h5v14h-5zM18 5h3v14h-3z"/></svg>Sequencer</button>
+        <button id="tab-experimental" type="button" data-view="experimental" role="tab" aria-controls="view-experimental" aria-selected="false">Experimental</button>
+      </nav>
+      <div class="sidebar-bottom"><button id="settings-button" class="secondary" data-view="settings"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 17h16M8 4v6m8 4v6"/></svg>Settings</button><div class="sidebar-note"><span class="local-dot"></span>Local by design<span>Your scripts. Your session.</span><span id="app-version" class="app-version" aria-label="VacuMate version"></span></div></div>
+    </aside>
+    <header class="app-header">
+      <div class="header-title"><span class="eyebrow">YOUR WORKSPACE</span><h1 id="page-title">Live control</h1></div>
+      <div id="panel-layout-toolbar" class="panel-layout-toolbar" aria-label="Workspace layout"></div>
+      <span id="connection-badge" class="badge">Simulator</span>
+<section id="quick-connect" class="quick-connect" aria-label="Quick connect">
+        <form id="connection-form">
+          <div class="quick-connect-row">
+
+            <label><span class="sr-only">Connect to</span><select id="device-mode"><option value="live" selected>VacuGlide 2</option><option value="simulator">Simulator</option></select></label>
+            <div id="live-fields" class="quick-connect-live">
+              <label class="saved-code-picker"><span class="sr-only">Saved connection codes</span><select id="saved-connection-codes" aria-describedby="token-help"><option value="">No saved codes</option></select></label>
+              <button id="forget-connection-code" type="button" class="text-button" aria-label="Forget selected connection code" title="Forget selected code on this computer" disabled>×</button>
+              <label><span class="sr-only">Device token</span><input id="device-token" type="password" autocomplete="off" spellcheck="false" placeholder="Device token" aria-describedby="token-help"></label>
+
+            </div>
+            <button id="submit-connection" class="primary" type="submit">Connect</button>
+            <button id="reconnect" class="secondary" type="button" title="Reconnect the current session device without entering its token again">Reconnect</button>
+          </div>
+          <p id="token-help" class="sr-only">Successful connection codes are remembered in this browser on this computer. Choose a saved code to reuse it, or use × to forget it. Connecting only reads state; press Play to start playback.</p>
+          <p id="connection-error" class="danger-text" role="alert"></p>
+        </form>
+      </section>
+    </header>
+
+    <div id="notice" class="notice" role="status">Simulator · No physical device commands.</div>
+    <section id="view-live" class="view live-workspace" role="tabpanel" aria-labelledby="tab-live">
+      <div class="workspace-heading"><button id="record" class="record-button" style="margin-left:auto"><span class="record-dot"></span> Record</button></div>
+<div id="take-banner" class="take-banner" hidden><span>Recorded take ready. Open it to edit and save.</span><button id="open-take" class="secondary">Open take</button></div><div class="control-grid">
+          <article class="card speed-card"><div class="card-top"><h3>Motor speed</h3><span id="owner-speed" class="owner">Manual</span></div><div id="speed-gauge" class="speed-gauge"><div class="speed-value"><output id="speed-value">0</output><span>% motor speed</span></div></div><label class="sr-only" for="speed">Motor speed</label><input id="speed" type="range" min="0" max="100" value="0"><div class="range-labels"><span>0%</span><span>50%</span><span>100%</span></div><div class="momentary-valves" role="group" aria-label="Momentary valve controls"><button id="hold-minus-open" type="button" class="secondary">Hold − open</button><button id="hold-plus-open" type="button" class="secondary">Hold + open</button></div><p class="momentary-help muted">Hold to open one valve. Release to restore its control.</p><div class="card-footer"><span id="confirmed-speed">Confirmed: 0%</span><button class="text-button" data-return="speed">Return to script</button></div></article>
+          <article class="card valve-card combined-valves"><div class="card-top"><h3>Valves</h3></div><div id="live-valves"></div><p class="muted">Choose the complete valve state. + and − identify the two valves. Selecting a state takes over both.</p><div class="valve-status"><span>Valve + · <span id="owner-plus" class="owner">Manual</span></span><span id="confirmed-plus">Confirmed: closed</span><button class="text-button" data-return="plus">Return + to script</button></div><div class="valve-status"><span>Valve − · <span id="owner-minus" class="owner">Manual</span></span><span id="confirmed-minus">Confirmed: closed</span><button class="text-button" data-return="minus">Return − to script</button></div></article>
+        <article class="card builtin-card"><div class="card-top"><div><h3>Device scripts</h3><p>Built into your VacuGlide</p></div><span class="pill">BUILT IN</span></div><div class="button-row"><label class="sr-only" for="builtin-select">Built-in script</label><select id="builtin-select"></select><button id="play-builtin" class="secondary">Play script</button></div><p class="small muted">Selecting a script closes both valves. Manual speed replaces script playback.</p></article></div><div class="lower-grid"><article class="card activity-card"><div class="card-top"><h3>Session activity</h3><button class="text-button" data-view="diagnostics">View diagnostics</button></div><div id="recent-log" class="recent-log"></div></article></div>
+      <p class="footnote">Keep your browser open and computer awake. Device timing and physical vacuum release still need verification.</p>
+    </section>
+    <section id="view-scripts" class="view scripts-workspace" role="tabpanel" aria-labelledby="tab-scripts" hidden>
+      <div id="script-workspace" class="script-workspace">
+<aside id="view-library" class="library-panel" aria-label="Script library" hidden><div class="section-heading"><div><h2>Script library</h2><p>Saved on this computer.</p></div><div class="button-row"><button id="close-library" class="text-button" type="button">Close library</button><button id="import-library" class="secondary">Import</button><button id="export-library" class="primary">Export library</button></div></div><input id="file-import" type="file" accept=".funscript,.json,application/json" hidden><div id="library-grid" class="library-grid"></div></aside>
+        <article id="pattern-editor" class="editor-card">
+<div class="editor-header"><div><div class="title-line"><button id="toggle-library" class="secondary" aria-expanded="false" aria-controls="view-library">Library <span id="library-count" class="count">0</span></button><button id="funscript-toggle" class="secondary" type="button">Funscript import</button><button id="generate-toggle" class="secondary" aria-controls="generator" aria-expanded="false">Generator</button><label class="sr-only" for="pattern-name">Script name</label><input id="pattern-name" value="Untitled script" maxlength="100"><span id="dirty" class="pill">Unsaved</span></div></div><div id="editor-actions" class="button-row"><button id="new-pattern" class="secondary">New</button><button id="undo-curve" class="secondary" disabled>Undo</button><button id="redo-curve" class="secondary" disabled>Redo</button><button id="save-pattern" class="primary">Save script</button></div></div>
+<section id="funscript-importer" class="funscript-importer" aria-label="Funscript import" hidden></section><section id="script-media-panel" class="script-media-panel" hidden><div class="button-row"><button id="reopen-funscript" type="button" class="secondary">Reopen import settings</button><span class="small muted">Reconversion makes a new copy; your curve edits stay in this script.</span></div><details><summary>Linked reference video</summary><div id="script-media-slot"></div></details></section><section id="generator" class="generator-workspace" aria-label="Script generator" hidden>
+<div class="generator-heading"><div><h2>Script generator</h2><p>Generate variations, review the preview, then open your choice in the editor.</p></div><button id="generator-back" class="secondary">Back to editor</button></div>
+<p id="generator-lock" class="editing-notice" hidden>Stop playback and recording to generate or open a script.</p>
+<p id="generator-error" class="danger-text" role="alert" hidden></p>
+<div class="generator-layout"><fieldset id="generator-fields" class="generator-panel"><legend class="sr-only">Generation settings</legend>
+<div class="generator-basics">
+  <label>Generator preset<select id="gen-profile"><option value="gentle">Gentle</option><option value="balanced">Balanced</option><option value="intense">Intense</option><option value="calm-waves">Calm Waves</option><option value="rolling-hills">Rolling Hills</option><option value="steady-pulse">Steady Pulse</option><option value="short-surges">Short Surges</option><option value="build-recover">Build &amp; Recover</option><option value="mixed-journey">Mixed Journey</option><option value="flowing-waves" selected>Flowing Waves</option><option value="custom">Custom</option></select></label>
+  <p id="gen-preset-description" class="generator-note">Gentle: lower peaks and longer rests. Intense: higher speeds with less downtime.</p>
+  <label>Structure<select id="gen-mode"><option value="long-short">Long + short bursts</option><option value="bursts">Repeated bursts</option><option value="build">Build then recover</option><option value="continuous">Continuous</option><option value="flowing" selected>Flowing waves</option></select></label>
+  <label data-interval-setting>Shape<select id="gen-type"><option value="pulse">Pulse</option><option value="ramp">Rising ramp</option><option value="sine">Sine</option><option value="triangle">Triangle</option><option value="random">Random curves</option></select></label>
+  <div id="gen-flow-fields" class="generator-fields" hidden>
+    <label>Wave duration (s)<input id="gen-wave-duration" type="number" min="0.25" step="0.25" value="30"></label>
+    <label>Asymmetry <output id="gen-asymmetry-value">50% rise · 50% fall</output><input id="gen-asymmetry" aria-label="Asymmetry (rise portion)" type="range" min="10" max="90" value="50"></label>
+    <label>Peak breadth (%)<input id="gen-peak-breadth" type="number" min="0" max="100" value="50"></label>
+    <label class="inline-label"><input id="gen-slow-envelope" type="checkbox"> Slow build/recede</label>
+    <fieldset id="gen-envelope-options" class="generator-fields"><div class="generator-pair"><label>Build strength (%)<input id="gen-envelope-strength" type="number" min="0" max="100" value="25"></label><label>Build cycle (s)<input id="gen-envelope-period" type="number" min="0.25" step="0.25" value="120"></label></div></fieldset>
+    <p class="generator-note">Peak breadth shapes rounded tops. Slow build/recede varies intensity across several waves while staying inside your speed bounds.</p>
+    <p class="generator-note">One broad rise and fall per wave, with rounded peaks and valleys. Whole waves fit the script length; wave duration is an average. General variance adds differences in width, height, and curvature.</p>
+  </div>
+  <label>Script length (s)<input id="gen-duration" type="number" min="0.25" value="120" step="0.25"></label>
+  <div class="generator-pair"><label>Low speed (%)<input id="gen-low" type="number" min="0" max="100" value="25"></label><label>Max speed (%)<input id="gen-high" type="number" min="0" max="100" value="65"></label></div>
+  <label>Smoothness <output id="gen-smoothness-value">65%</output><input id="gen-smoothness" aria-label="Smoothness" type="range" min="0" max="400" value="65"></label>
+  <p id="gen-smoothing-help" class="generator-note">Rounds transitions while preserving your minimum transition and peak hold times.</p>
+  <label class="variance-control">General variance<span id="gen-variance-dial" class="variance-knob" style="--variance:30"><input id="gen-general-variance" aria-label="General variance" type="range" min="1" max="100" step="1" value="30"><span class="variance-face" aria-hidden="true"><output id="gen-variance-value">30</output></span></span></label>
+  <p class="generator-note">Drag the dial up/down or use arrow keys. 1 = subtle, 100 = broad variation.</p>
+  <p id="gen-variance-status" class="generator-note" role="status">Linked variation settings</p>
+  <label class="inline-label"><input id="gen-smooth-loop" type="checkbox" checked> Smooth loop</label>
+</div>
+  <details data-interval-setting open><summary>Bursts and cooldowns</summary><div class="generator-fields">
+    <div class="generator-pair"><label>Long burst (s)<input id="gen-primary" type="number" min="0.25" step="0.25" value="12"></label><label>Short burst (s)<input id="gen-secondary" type="number" min="0.25" step="0.25" value="4"></label></div>
+    <label>Bursts / pairs before cooldown<input id="gen-count" type="number" min="1" max="16" value="2"></label>
+    <label>Short burst intensity (%)<input id="gen-short-intensity" type="number" min="0" max="100" value="65"></label>
+    <div class="generator-pair"><label>Pause between (s)<input id="gen-pause" type="number" min="0" step="0.25" value="1"></label><label>Cooldown (s)<input id="gen-cooldown" type="number" min="0" step="0.25" value="8"></label></div>
+    <p class="generator-note">Each recovery section eases from the preceding speed into its own range.</p>
+    <h3>Short pauses</h3>
+    <div class="generator-pair"><label>Pause minimum (%)<input id="gen-pause-low" type="number" min="0" max="100" value="5"></label><label>Pause maximum (%)<input id="gen-pause-high" type="number" min="0" max="100" value="20"></label></div>
+    <label>Pause mode<select id="gen-pause-mode"><option value="hold">Hold random speed</option><option value="smooth">Smooth variation</option></select></label>
+    <h3>Cooldowns</h3>
+    <div class="generator-pair"><label>Cooldown minimum (%)<input id="gen-cooldown-low" type="number" min="0" max="100" value="5"></label><label>Cooldown maximum (%)<input id="gen-cooldown-high" type="number" min="0" max="100" value="20"></label></div>
+    <label>Cooldown mode<select id="gen-cooldown-mode"><option value="hold">Hold random speed</option><option value="smooth" selected>Smooth variation</option></select></label>
+    <label class="inline-label"><input id="gen-finish-cooldown" type="checkbox" checked> End with cooldown</label>
+  </div></details>
+  <details open><summary>Rhythm and seed</summary><div class="generator-fields">
+    <label data-interval-setting>Period (s)<input id="gen-period" type="number" min="0.25" step="0.25" value="4"></label>
+    <div class="generator-pair" data-interval-setting><label>Transition time (s)<input id="gen-transition-time" type="number" min="0.001" step="0.1" value="2"></label><label>Peak hold (s)<input id="gen-peak-hold" type="number" min="0" step="0.1" value="2"></label></div>
+    <p class="generator-note" data-interval-setting>Minimum time for each rise/fall and peak hold, for every shape. Variation only adds time. Cycles, bursts, and recovery grow to fit; total script length stays fixed.</p>
+    <details id="gen-advanced-variation"><summary>Advanced variation</summary><div class="generator-fields">
+    <div class="generator-fields" data-flow-setting>
+    <div class="generator-pair"><label>Peak variation (%)<input id="gen-peak-variation" type="number" min="0" max="100" value="20"></label><label>Valley variation (%)<input id="gen-valley-variation" type="number" min="0" max="100" value="20"></label></div>
+    <div class="generator-pair"><label>Duration variation (%)<input id="gen-duration-variation" type="number" min="0" max="100" value="20"></label><label>Rise/fall variation (%)<input id="gen-rise-fall-variation" type="number" min="0" max="100" value="20"></label></div>
+    <p class="generator-note">0 keeps this dimension fixed. General variance sets all four together; individual edits create Custom variation.</p>
+    </div>
+    <div class="generator-pair" data-interval-setting><label>Timing variation (%)<input id="gen-timing-variation" type="number" min="0" max="50" step="0.5" value="15"></label><label>Speed variation (%)<input id="gen-speed-variation" type="number" min="0" max="50" step="0.5" value="15"></label></div>
+    <label data-interval-setting><span id="gen-shape-mix-label">Shape mixing (%)</span><input id="gen-shape-mix" type="number" min="0" max="100" value="30"></label>
+    <p data-interval-setting id="gen-shape-mix-help" class="generator-note">Shape mixing is the chance of selecting another shape each cycle. Zero keeps your selected shape. Moving the main dial replaces these values.</p>
+    </div></details>
+    <label>Variation seed<input id="gen-seed" type="text" maxlength="64" value="vacumate"></label>
+    <label class="inline-label"><input id="gen-lock-seed" type="checkbox"> Lock seed</label>
+    <button id="gen-new-seed" type="button" class="secondary">New variation seed</button>
+  </div></details>
+  <details open><summary>Optional valve generation</summary><div class="generator-fields">
+    <label class="inline-label"><input id="gen-generate-valves" type="checkbox" checked> Generate valve timing</label>
+    <p id="gen-valves-help" class="generator-note">Off: retain current valve timings, trimming events beyond the new script end. On: synchronize valves with the generated rhythm and rests.</p>
+    <label><span id="gen-valves-label">During bursts</span><select id="gen-valves"><option value="alternate">Alternate with rhythm</option><option value="together">Open together with rhythm</option><option value="closed">Both closed</option></select></label>
+    <label data-interval-setting>During rests<select id="gen-rest-valves"><option value="open">Both open</option><option value="hold">Keep preceding state</option><option value="closed">Both closed</option></select></label>
+    <label class="inline-label"><input id="gen-extra-valves" type="checkbox"> Extra valve activity</label>
+    <fieldset id="extra-valve-options" class="generator-fields">
+      <label>Extra timing<select id="gen-extra-timing"><option value="regular">Regular gaps</option><option value="irregular" selected>Irregular gaps</option></select></label>
+      <label data-extra-gap="regular">Gap after action (s)<input id="gen-extra-gap" type="number" min="1" step="0.25" value="5"></label>
+      <div class="generator-pair" data-extra-gap="irregular"><label>Minimum gap (s)<input id="gen-extra-gap-min" type="number" min="1" step="0.25" value="3"></label><label>Maximum gap (s)<input id="gen-extra-gap-max" type="number" min="1" step="0.25" value="8"></label></div>
+      <label>Action length<select id="gen-extra-duration-mode"><option value="fixed">Fixed duration</option><option value="range" selected>Duration range</option></select></label>
+      <label data-extra-duration="fixed">Duration (s)<input id="gen-extra-duration" type="number" min="1" step="0.25" value="1.5"></label>
+      <div class="generator-pair" data-extra-duration="range"><label>Minimum duration (s)<input id="gen-extra-duration-min" type="number" min="1" step="0.25" value="1"></label><label>Maximum duration (s)<input id="gen-extra-duration-max" type="number" min="1" step="0.25" value="2"></label></div>
+      <fieldset class="extra-valve-states"><legend>Allowed extra states</legend><label class="inline-label"><input type="checkbox" data-extra-state="plus" checked> + open only</label><label class="inline-label"><input type="checkbox" data-extra-state="minus" checked> − open only</label><label class="inline-label"><input type="checkbox" data-extra-state="both"> Both open</label><label class="inline-label"><input type="checkbox" data-extra-state="closed"> Both closed</label></fieldset>
+      <label>Placement<select id="gen-extra-placement"><option value="all">Whole script</option><option value="active">Active sections only</option></select></label>
+      <p class="generator-note">Actions temporarily replace the valve combination, then return to the underlying rhythm. Gaps follow actions; varying duration also varies action start times. Flowing waves has no recovery sections, so its whole timeline is active.</p>
+      <p class="generator-note">Minimum 1 script second. Shared device command pacing and playback rate can prevent short actions from reaching the device.</p>
+    </fieldset>
+  </div></details>
+
+</fieldset>
+<aside class="generator-result" aria-label="Generated script preview"><div class="generator-actions"><button id="generate" class="primary">Generate script</button><button id="generator-open" class="secondary" disabled>Open in editor</button></div><p id="generator-summary" class="generator-note" role="status">Generate a script to preview it here. Your editor draft stays unchanged.</p><div id="generator-preview" class="generator-preview"></div><p id="generator-preview-note" class="generator-note">Preview only. Open in editor to adjust, save, or play the result.</p></aside>
+</div></section>
+          <div id="editor-split" class="editor-split">
+            <div class="timeline-workspace">
+              <div id="script-navigation"></div>
+<div class="script-level-control"><label for="level-offset">Level offset <output id="level-offset-value">0 pp</output></label><input id="level-offset" type="range" min="-50" max="50" step="1" value="0" aria-label="Level offset (percentage points)"><button id="reset-level-offset" class="text-button">Reset</button><span id="script-output" class="mono" aria-live="off">Requested 0%</span></div>
+<div class="curve-legend"><span class="base-legend">Editable script</span><span class="offset-legend">Offset target</span></div>
+<div id="timeline-container" class="timeline-container"><svg id="timeline" viewBox="0 0 1000 370" preserveAspectRatio="none" role="img" aria-label="Speed curve graph with draggable anchors and Bézier handles. Valve timing lanes below share the same visible time range. Select a keyframe to edit its time, speed, and handles in the Selection panel."></svg></div>
+              <div id="valve-editor" class="valve-editor"></div>
+              <div class="editor-bottom"><p>Click to add keyframes. Drag keys or handles to adjust. Middle-drag to pan.</p><span id="point-count"></span></div>
+            </div>
+            <aside id="selection-panel" class="selection-panel" aria-label="Selection panel">
+              <div class="inspector-heading"><h2 id="selection-title">Script settings</h2><button id="script-settings" type="button" class="text-button" title="Clear the selection and edit script settings">Script settings</button></div>
+              <p id="editor-lock" class="editing-notice" hidden>Stop playback and recording to change duration or replace the script. Live keyframe editing remains available.</p>
+              <fieldset id="inspector-fields" class="inspector-fields">
+                <div id="inspector-general">
+<div class="sequence-length"><label class="inline-label">Script duration (s)<input id="pattern-duration" type="number" min="0.25" step="0.25" value="12"></label><label class="inline-label">Resize<select id="duration-mode"><option value="keep">Keep keyframe times</option><option value="scale">Scale keyframes</option></select></label><button id="apply-duration" class="secondary">Apply duration</button></div>
+                  <p class="small muted">Duration changes the script length. Visible range zooms the timeline.</p>
+                </div>
+                <div id="inspector-point" hidden>
+<div class="point-editor"><label>Track<select id="point-track"><option value="speed">Motor speed</option><option value="plus">Valve +</option><option value="minus">Valve −</option></select></label><label>Keyframe number<input id="point-index" type="number" min="1" step="1" value="1"></label><label>Time (s)<input id="point-time" type="number" min="0" step="0.05" value="0"></label><div class="point-value-field"><label for="point-value" id="speed-point-label">Speed (%)</label><label for="point-valve" id="valve-point-label" hidden>Valve state</label><select id="point-valve" hidden><option value="false">Closed</option><option value="true">Open</option></select><input id="point-value" type="number" min="0" max="100" value="20"></div><div class="button-row"><button id="update-point" class="secondary">Update</button><button id="add-point" class="secondary">Add point</button><button id="delete-point" class="text-button danger-text">Delete point</button></div></div>
+                  <label class="inline-label">Curve <select id="interpolation"><option value="step">Steps</option><option value="linear">Linear</option><option value="bezier">Bézier handles</option></select></label>
+<div class="curve-tools"><div id="curve-tools" class="button-row"><span class="curve-tool-caption">SELECTED POINT</span><button id="smooth-point" class="secondary">Smooth</button><button id="flat-point" class="secondary">Flatten</button><label class="inline-label"><input id="link-handles" type="checkbox" checked> Link handles</label></div></div><div id="handle-editor" class="handle-editor"><span class="curve-tool-caption">BÉZIER HANDLES</span><div class="handle-fields"><span class="handle-side">Incoming</span><label>Time (s)<input id="handle-in-time" type="number" min="0" step="0.01"></label><label>Speed (%)<input id="handle-in-value" type="number" min="0" max="100" step="0.1"></label><button id="apply-in-handle" class="secondary">Apply incoming</button></div><div class="handle-fields"><span class="handle-side">Outgoing</span><label>Time (s)<input id="handle-out-time" type="number" min="0" step="0.01"></label><label>Speed (%)<input id="handle-out-value" type="number" min="0" max="100" step="0.1"></label><button id="apply-out-handle" class="secondary">Apply outgoing</button></div></div>
+                </div>
+                <div id="inspector-valve" hidden></div>
+
+              </fieldset>
+            </aside>
+          </div>
+        </article>
+      </div>
+    </section>
+<section id="view-experimental" class="view" role="tabpanel" aria-labelledby="tab-experimental" hidden><div id="experimental-studio"></div></section>
+<section id="view-sequencer" class="view sequencer-workspace" role="tabpanel" aria-labelledby="tab-sequencer" hidden><div id="sequence-studio"></div></section>
+<section id="view-settings" class="view" hidden><nav class="settings-nav" aria-label="Settings pages"><button class="secondary" data-view="settings">Input settings</button><button class="secondary" data-view="diagnostics">Diagnostics</button><button class="text-button" data-back-workspace>Back to workspace</button></nav><div class="section-heading"><div><h2>Input settings</h2><p>Map your hardware to individual app controls.</p></div></div><article class="card settings-card"><h3>Interface help</h3><label class="inline-label"><input id="show-tooltips" type="checkbox" checked> Show tooltips</label></article><article class="card settings-card"><h3>Input devices</h3><div class="form-grid"><div><button id="enable-midi" class="secondary">Enable MIDI access</button><p id="midi-status" class="small muted">Permission has not been requested.</p><label>MIDI device<select id="midi-device"><option value="*">All connected inputs</option></select></label></div><div><h4>Gamepad</h4><p id="gamepad-status" class="small muted">Connect a controller and press a button to detect it.</p><label>Gamepad device<select id="gamepad-device"><option value="*">All connected gamepads</option></select></label></div></div></article><article class="card settings-card"><h3>Input bindings</h3><div class="binding-controls"><div class="mapping-selection"><strong id="mapping-selection">Select an action or binding</strong><input id="mapping-type" type="hidden" value="midi"><input id="mapping-action" type="hidden" value="speed"></div>
+<fieldset id="mapping-tabs"><legend>Active tabs</legend><label class="inline-label"><input id="mapping-all-tabs" type="checkbox" checked> All tabs</label></fieldset>
+<div class="mapping-form">
+<label data-map-option="valve">Valve behavior<select id="mapping-mode"><option value="toggle">Toggle on press</option><option value="hold">Open while held</option></select></label>
+<label data-map-option="step" hidden>Step (pp per press)<input id="mapping-step" type="number" min="-100" max="100" step="1" value="5" data-tooltip="Signed percentage-point change per press. Use −5 to decrease or +5 to increase. Zero is not allowed."></label>
+<label data-map-option="speed">Min speed (%)<input id="mapping-min" type="number" min="0" max="100" value="0"></label>
+<label data-map-option="speed">Max speed (%)<input id="mapping-max" type="number" min="0" max="100" value="100"></label>
+<label data-map-option="axis">Axis dead zone<input id="mapping-deadzone" type="number" min="0" max="0.4" step="0.01" value="0.08"></label>
+<label class="inline-label" data-map-option="analog"><input id="mapping-invert" type="checkbox"> Invert</label>
+<button id="learn" class="primary">Learn input</button><button id="save-mapping-options" class="secondary" hidden>Save binding options</button><button id="cancel-learn" class="secondary" hidden>Cancel</button></div>
+<p id="learn-status" class="learning-status" role="status">Choose + to add a binding, or click a binding to replace it. Escape cancels learning.</p>
+<div id="mapping-conflict" class="mapping-conflict" hidden><p id="mapping-conflict-text"></p><button id="move-binding" class="primary">Move binding</button><button id="cancel-conflict" class="secondary">Cancel</button></div>
+</div><div id="mappings-list" class="bindings-scroll"></div>
+<p class="small muted optional-help">Keyboard works outside text fields while the app has focus. MIDI CC uses absolute values. Learning consumes the gesture before controls become live again.</p></article><article class="card settings-card"><h3>Command pacing</h3><p>Minimum spacing between ordinary API requests. This is separate from pattern rate; the API's actual limit is unverified. Rapid updates are coalesced to the latest value.</p><label class="inline-label">Minimum interval (ms)<input id="command-interval" type="number" min="100" max="2000" step="50" value="500"></label><button id="save-pacing" class="secondary">Save pacing</button><p class="small muted">Stop takes priority. Fast valve transitions may be skipped if delivery cannot keep up. Device timing is not guaranteed.</p></article></section><section id="view-diagnostics" class="view" hidden><nav class="settings-nav" aria-label="Settings pages"><button class="secondary" data-view="settings">Input settings</button><button class="secondary" data-view="diagnostics">Diagnostics</button><button class="text-button" data-back-workspace>Back to workspace</button></nav><div class="section-heading"><div><h2>Session diagnostics</h2><p>Measure browser behavior before relying on live playback.</p></div><button id="export-diagnostics" class="secondary">Export report</button></div><div class="diagnostic-grid"><article class="card"><span class="eyebrow">LAST API ROUND TRIP</span><div id="latency" class="metric">—</div><p>Simulator delay is not API latency.</p></article><article class="card"><span class="eyebrow">LARGEST PLAYBACK TICK GAP</span><div id="max-gap" class="metric">0 ms</div><p>Gaps over 1,500 ms halt playback.</p></article><article class="card"><span class="eyebrow">PENDING COMMANDS</span><div id="queue-count" class="metric">0</div><p>Latest values replace obsolete queued values.</p></article></div><article class="card settings-card"><h3>Background timing check</h3><p>In the simulator, play a looping pattern and switch tabs or minimize the window for more than five minutes. Return and inspect the tick gap and activity log. Repeat with live hardware yourself to measure actual valve and motor response.</p><div class="button-row"><button id="simulate-loss" class="secondary">Simulate connection loss</button></div><p id="state-age" class="small muted">No state read yet.</p><pre id="device-state">{}</pre></article><article class="card settings-card"><h3>Activity log</h3><div id="diagnostics-log" class="diagnostics-log" role="log" aria-label="Activity log"></div></article></section>
+    <section class="transport" aria-label="Playback controls">
+      <div class="transport-status"><span id="playback-status">Idle</span><span id="time-display" class="mono"></span><span id="input-pickup" class="input-pickup small muted" role="status" hidden></span></div>
+      <div class="transport-buttons"><div class="transport-play-group"><div class="valve-indicators" role="group" aria-label="Reported valve states"><span id="valve-indicator-plus" class="valve-indicator" data-state="unknown" role="img" tabindex="0" aria-label="Valve plus: state unknown"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M8 12h8M12 8v8"/></svg><span class="valve-led" aria-hidden="true"></span></span><span id="valve-indicator-minus" class="valve-indicator" data-state="unknown" role="img" tabindex="0" aria-label="Valve minus: state unknown"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M8 12h8"/></svg><span class="valve-led" aria-hidden="true"></span></span></div><button id="play" class="primary">Play script</button></div><button id="stop" class="stop-button">Stop, keep valves</button><button id="release" class="secondary">Stop &amp; open valves</button><div class="quick-set-control"><button id="quick-set" class="secondary" aria-pressed="false" title="Latch motor speed; press again to return to the script at its current position">Quick set 1</button><label class="quick-set-value"><span class="sr-only">Quick set speed (%)</span><input id="quick-set-speed" type="number" min="0" max="100" step="1" value="11"><span aria-hidden="true">%</span></label></div><div class="quick-set-control"><button id="quick-set-2" class="secondary" aria-pressed="false">Quick set 2</button><label class="quick-set-value"><span class="sr-only">Quick set 2 speed (%)</span><input id="quick-set-speed-2" type="number" min="0" max="100" step="1" value="25"><span aria-hidden="true">%</span></label></div></div>
+      <div class="transport-settings"><label class="inline-label"><input id="loop" type="checkbox" checked> Loop</label><label class="inline-label">Rate <select id="rate"><option value="0.25">0.25×</option><option value="0.5">0.5×</option><option value="1" selected>1×</option><option value="1.5">1.5×</option><option value="2">2×</option><option value="4">4×</option></select></label></div>
+    </section>
+  </main>
+  <div id="toast" class="toast" role="status" hidden></div>
+</body>
+</html>

@@ -1,0 +1,9 @@
+node_modules/
+.DS_Store
+*.log
+coverage/
+test-results/
+.env*
+dist/
+__pycache__/
+*.pyc
