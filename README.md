@@ -13,20 +13,18 @@ A local browser app for controlling VacuGlide 2 and creating custom scripts.
 - Recording, local libraries, JSON import/export, and linked local video
 - Simulator mode for trying the app without a device
 
-## Run
+## Run the app
 
-Install **Node.js 20.11+** and **Chrome/Chromium**, then:
+**Extract the standalone ZIP and open the app. No installer or terminal commands needed.**
 
-```sh
-git clone https://github.com/another2human/VacuMate.git
-cd VacuMate
-npm ci
-npm start
-```
+- **Windows:** open **VacuMate.exe**.
+- **Linux:** open **Start VacuMate.desktop** (allow launching if prompted).
 
-Open **http://localhost:4173**. Start in the simulator, or choose Live mode and enter your device token.
+Have **Chrome or Chromium** installed; the app opens in your browser automatically. **Node.js, Go, and Python are not required to use the standalone app.**
 
-**Portable builds:** with Go 1.23+ and Python 3 installed, run `python3 scripts/build-launcher.py`. Extract a ZIP from `dist/` and open **VacuMate.exe** (Windows) or **Start VacuMate.desktop** (Linux).
+Start in the simulator, or choose Live mode and enter your device token.
+
+**For developers only:** [Running from source and building packages](docs/USER_GUIDE.md#run-with-nodejs-development-alternative).
 
 ## Screenshots
 
