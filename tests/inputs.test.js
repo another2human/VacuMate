@@ -24,6 +24,30 @@ test('button toggles trigger only on a rising edge; hold mode includes release',
   input.mappings = [{ ...m, mode: 'hold' }]; input.last.clear(); events.length = 0;
   for (const value of [1, 1, 0]) input.receive({ ...m, value }); assert.deepEqual(events, [['plus', true, 'midi:knobs:cc:1:10'], ['plus', false, 'midi:knobs:cc:1:10']]);
 });
+test('dedicated valve-open actions always hold and release for keyboard, MIDI and gamepad', () => {
+  for (const type of ['keyboard', 'midi', 'gamepad']) for (const action of ['holdMinusOpen', 'holdPlusOpen']) {
+    const m = { ...mapping, type, action, mode: 'toggle' };
+    const { input, events } = manager([m]);
+    for (const value of [1, 1, 0, 0]) input.receive({ ...m, value });
+    assert.deepEqual(events, [[action, true, `${type}:knobs:cc:1:10`], [action, false, `${type}:knobs:cc:1:10`]]);
+    input.receive({ ...m, value: 1 }); input.releaseHeld();
+    assert.equal(events.at(-1)[1], false);
+    assert.equal(input.holds.size, 0);
+  }
+});
+test('global valve-open shortcuts work in every workspace and scoped holds release on departure', () => {
+  const m = { ...mapping, action: 'holdPlusOpen' };
+  const { input, events } = manager([m]);
+  for (const tab of ['live', 'scripts', 'sequencer', 'experimental', 'settings', 'diagnostics']) {
+    input.setContext(tab);
+    input.receive({ ...m, value: 1 }); input.receive({ ...m, value: 0 });
+    assert.deepEqual(events.at(-2).slice(0, 2), ['holdPlusOpen', true]);
+    assert.deepEqual(events.at(-1).slice(0, 2), ['holdPlusOpen', false]);
+  }
+  input.mappings = [{ ...m, tabs: ['scripts'] }]; input.setContext('scripts');
+  input.receive({ ...m, value: 1 }); input.setContext('live');
+  assert.deepEqual(events.at(-1).slice(0, 2), ['holdPlusOpen', false]);
+});
 test('learn captures input without executing assigned actions', () => {
   const { input, events } = manager([mapping]); input.learning = { type: 'midi', action: 'speed' };
   input.receive({ ...mapping, value: 0.9, analog: true }); assert.equal(events[0][0], 'learn'); assert.equal(events.length, 1); assert.equal(input.learning, null);

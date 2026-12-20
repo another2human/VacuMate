@@ -250,3 +250,12 @@ Generator recipe controls now save automatically and restore after reload, indep
 ## Import a funscript into Scripts
 
 Choose **Scripts → Funscript import → Load funscript…**, or select a raw funscript through Library → Import. Tune Rhythm/Movement/Blend, strength, cap and smoothing; optional valve rules are independent. Compare source/output heatmaps, set a full/partial range and passage overrides, then **Save new script & open**. Saved scripts retain the complete source and recipe. Reopen import settings to reconvert into a new copy while keeping previous manual edits. Optional local video remains linked by filename and offset; reselect its file after reopening. See [Funscript import](FUNSCRIPT_IMPORT.md).
+
+
+## Global momentary valve controls
+
+**Hold − open** and **Hold + open** beside the bottom valve LEDs are available in every workspace. Press and hold to open only that valve; release restores its preceding manual value or current script control. The original Live buttons remain available. Overlapping holds restore control only after the final hold ends.
+
+In **Settings → Input bindings**, use the dedicated **Hold − open** and **Hold + open** rows to learn keyboard, MIDI or gamepad controls. New bindings default to All tabs and always use momentary behavior. Stop, disconnection and focus loss clear holds. A tab-specific binding releases when it leaves its active tabs.
+
+The Scripts level-shift curve also refreshes immediately for mapped inputs, alongside its value readout.

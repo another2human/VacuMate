@@ -175,3 +175,29 @@ test('manual takeover and Stop clear the second Quick set identity',async()=>{
  const {engine}=await setup();engine.start();engine.selectQuickSet(2,25);engine.setValue('speed',30);assert.equal(engine.quickSetSlot,null);
  engine.selectQuickSet(2,25);await engine.stop();assert.equal(engine.quickSetSlot,null);
 });
+
+test('Release upgrades a pending Stop and repeated requests wait for both valves', async () => {
+  const { engine, device, logs } = await setup();
+  const calls = []; let finishStop;
+  device.stop = () => { calls.push('stop'); return new Promise(resolve => { finishStop = () => resolve({ ...device.data, targetSpeed: 0 }); }); };
+  device.valve = async (track, open) => {
+    calls.push([track, open]); device.data[track === 'plus' ? 'strokePlusValve' : 'strokeMinusValve'] = open;
+    return { ...device.data, targetSpeed: 0 };
+  };
+  const stopping = engine.stop(false, { plus: false, minus: false });
+  await new Promise(resolve => setImmediate(resolve));
+  let released = false;
+  const release = engine.stop(true).then(() => { released = true; });
+  const repeated = engine.stop(true);
+  assert.equal(released, false);
+  assert.equal(engine.pendingValve('plus').value, true);
+  assert.equal(engine.pendingValve('minus').value, true);
+  finishStop();
+  await Promise.all([stopping, release, repeated]);
+  assert.deepEqual(calls, ['stop', ['plus', true], ['minus', true]]);
+  assert.equal(engine.stopping, false);
+  assert.equal(engine.pendingValve('plus'), null);
+  assert.equal(engine.pendingValve('minus'), null);
+  assert.deepEqual(engine.desired, { speed: 0, plus: true, minus: true });
+  assert.match(logs.at(-1), /both valve-open commands acknowledged/);
+});

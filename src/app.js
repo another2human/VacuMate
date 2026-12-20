@@ -15,7 +15,7 @@ import { TRACKS, clamp, clone, generatePattern, parseLibrary, uid, validatePatte
 import { SimulatedDevice } from './api.js';
 import { LocalDevice, LocalSession } from './local-session.js';
 import { PlaybackEngine, offsetSpeed, compatibleLiveEdit } from './engine.js';
-import { ACTIONS, ANALOG_ACTIONS, STEP_ACTIONS, validStep, bindingStep, steppedValue, INPUT_TABS, bindingTabs, scopeLabel, bindingConflicts, overlappingTabs, assignBinding, InputManager } from './inputs.js';
+import { ACTIONS, ANALOG_ACTIONS, HOLD_ACTIONS, STEP_ACTIONS, validStep, bindingStep, steppedValue, INPUT_TABS, bindingTabs, scopeLabel, bindingConflicts, overlappingTabs, assignBinding, InputManager } from './inputs.js';
 import { readLibrary, readSettings, writeLibrary, writeSettings } from './storage.js';
 import { getHandle, segmentControls, moveAnchor, moveHandle, normalizeHandles, resetTangents } from './curves.js';
 import { createValveControl } from './valve-control.js';
@@ -42,6 +42,7 @@ let scriptTimeline = null, valveEditor = null, sequenceStudio = null, experiment
 let settings = readSettings(), selectedTrack = 'speed', selectedIndex = 1, drag = null;
 const undoStack = [], redoStack = [];
 const GRAPH = { left: 85, right: 970, top: 30, height: 300, plus: 382, minus: 446, valveHeight: 26 };
+let renderedOffsetCurve = null, renderedOffsetLevel = null;
 const visibleTime = () => scriptTimeline?.window() || { start: 0, span: pattern.duration };
 const graphX = at => GRAPH.left + (at - visibleTime().start) / visibleTime().span * (GRAPH.right - GRAPH.left);
 const graphTime = x => visibleTime().start + (x - GRAPH.left) / (GRAPH.right - GRAPH.left) * visibleTime().span;
@@ -118,11 +119,12 @@ function dispatch(action, value, source) {
     else if (action === 'quickSet1' || action === 'quickSet2') selectQuickSet(action === 'quickSet1' ? 1 : 2);
     else if (action === 'speedUp' || action === 'speedDown') engine.setValue('speed', steppedValue(action, engine.desired.speed, value ?? STEP_ACTIONS[action]));
     else if (action === 'levelOffsetUp' || action === 'levelOffsetDown') engine.setLevelOffset(steppedValue(action, engine.levelOffset, value ?? STEP_ACTIONS[action]));
-    else if (action === 'plus' || action === 'minus') {
+    else if (action === 'plus' || action === 'minus' || HOLD_ACTIONS[action]) {
+      const track = HOLD_ACTIONS[action] || action;
       if (source && typeof value === 'boolean') {
-        if (value) { const hold = engine.beginValveHold(true, [action]); if (hold) mappedValveHolds.set(source, hold); }
+        if (value) { const hold = engine.beginValveHold(true, [track]); if (hold) mappedValveHolds.set(source, hold); }
         else { engine.endValveHold(mappedValveHolds.get(source)); mappedValveHolds.delete(source); }
-      } else engine.setValue(action, !engine.desired[action]);
+      } else if (!HOLD_ACTIONS[action]) engine.setValue(track, !engine.desired[track]);
     }
     else if (action === 'play') { if (view === 'scripts' && funscriptOpen) funscriptImporter.test(); else if (view === 'sequencer') playDocument('sequence'); else if (view === 'scripts') playDocument('script'); else if (view === 'experimental') experimentalStudio.button('test').click(); else engine.start(); }
     else if (action === 'stop') void engine.stop(false);
@@ -180,9 +182,11 @@ function renderLive() {
     $(`confirmed-${track}`).textContent = `Confirmed: ${!connected || raw === undefined ? 'unknown' : track === 'speed' ? `${raw}%` : raw ? 'open' : 'closed'}`;
   }
   for (const [id, gesture] of valveGestures) if (!engine.valveHolds.has(gesture.hold)) valveGestures.delete(id);
-  for (const id of ['hold-minus-open', 'hold-plus-open']) {
-    const button = $(id); button.disabled = !connected || engine.stopping;
-    button.classList.toggle('held', valveGestures.has(id));
+  for (const button of document.querySelectorAll('[data-valve-hold]')) {
+    button.disabled = !connected || engine.stopping;
+    const held = [...engine.valveHolds].some(hold => hold.open && hold.tracks[button.dataset.valveHold]);
+    button.classList.toggle('held', held);
+    button.setAttribute('aria-pressed', String(held));
   }
   liveValves.render(engine.desired, !connected || engine.stopping);
   renderValveIndicators(engine);
@@ -192,7 +196,7 @@ function renderLive() {
   $('play').textContent = view === 'scripts' && funscriptOpen ? '▶ Test import' : view === 'experimental' ? '▶ Test pattern' : view === 'sequencer' || (view !== 'scripts' && isSequence(engine.pattern)) ? '▶ Play sequence' : '▶ Play script';
   $('play').disabled = (view === 'scripts' && funscriptOpen && !funscriptImporter?.preview) || !connected || engine.playing || engine.stopping || !!engine.recording || (view === 'sequencer' && !sequenceStudio?.sequence.duration) || (view !== 'scripts' && otherPlayback() && !engine.pattern.duration);
   $('stop').disabled = !engine.device || engine.stopping;
-  $('release').disabled = !engine.device || engine.stopping;
+  $('release').disabled = !engine.device;
   $('quick-set').disabled = !connected || !engine.playing || engine.stopping;
   $('quick-set').setAttribute('aria-pressed', String(engine.quickSetSpeed !== null && engine.quickSetSlot === 1));
   $('quick-set-2').disabled = $('quick-set').disabled;
@@ -213,6 +217,7 @@ function renderLive() {
   $('level-offset-value').textContent = otherPlayback() ? '0 pp' : `${engine.levelOffset > 0 ? '+' : ''}${engine.levelOffset} pp`;
   $('level-offset').value = otherPlayback() ? 0 : engine.levelOffset;
   $('level-offset').disabled = $('reset-level-offset').disabled = otherPlayback() || engine.stopping || engine.builtin !== null;
+  renderOffsetCurve();
   $('script-output').textContent = otherPlayback() ? `${isSequence(engine.pattern) ? 'Sequence' : 'Experiment'} is the active source` : `Requested ${engine.desired.speed}%`;
   const scriptActive = !otherPlayback();
   scriptTimeline?.playback(scriptActive ? engine : { ...engine, playing: false });
@@ -262,6 +267,21 @@ function pathFor(track, points, width = GRAPH.right - GRAPH.left, xStart = GRAPH
   }
   return d + ` H ${xStart + width}`;
 }
+function renderOffsetCurve() {
+  const curve = $('timeline').querySelector('#offset-curve');
+  if (!curve) return;
+  const offset = otherPlayback() ? 0 : engine.levelOffset;
+  // Engine notifications also cover mapped inputs and playback-source changes.
+  // Keep the existing editor nodes intact and skip unchanged playback ticks.
+  if (curve === renderedOffsetCurve && offset === renderedOffsetLevel) return;
+  const window = visibleTime(), end = Math.min(pattern.duration, window.start + window.span);
+  const times = new Set(Array.from({ length: 801 }, (_, i) => window.start + (end - window.start) * i / 800));
+  for (const point of pattern.tracks.speed) if (point.at >= window.start && point.at <= end) {
+    times.add(point.at); if (point.at > window.start) times.add(Math.max(window.start, point.at - .001));
+  }
+  curve.setAttribute('d', [...times].sort((a, b) => a - b).map((at, i) => `${i ? 'L' : 'M'} ${graphX(at)} ${graphY(offsetSpeed(valueAt(pattern, 'speed', at), offset))}`).join(' '));
+  renderedOffsetCurve = curve; renderedOffsetLevel = offset;
+}
 function renderTimeline(refreshInspector = true) {
   if (valveEditor?.mode === 'combined' && selectedTrack !== 'speed') { selectedTrack = 'speed'; selectedIndex = 0; }
   scriptTimeline?.render(pattern, selectedTrack, inspectorKind === 'point' || inspectorKind === 'valve' ? selectedIndex : -1, valveEditor?.mode);
@@ -289,13 +309,7 @@ function renderTimeline(refreshInspector = true) {
   const speedPath = pathFor('speed', pattern.tracks.speed, width * pattern.duration / visibleTime().span, left - visibleTime().start / visibleTime().span * width);
   curveLayer.append(svg('path', { d: `${speedPath} L ${GRAPH.right} ${graphY(0)} L ${left} ${graphY(0)} Z`, fill: '#ffffff05', 'pointer-events': 'none' }));
   curveLayer.append(svg('path', { d: speedPath, fill: 'none', stroke: 'var(--muted)', 'stroke-dasharray': '5 4', 'stroke-width': 2, 'pointer-events': 'none' }));
-  const window = visibleTime(), end = Math.min(pattern.duration, window.start + window.span);
-  const times = new Set(Array.from({ length: 801 }, (_, i) => window.start + (end - window.start) * i / 800));
-  for (const point of pattern.tracks.speed) if (point.at >= window.start && point.at <= end) {
-    times.add(point.at); if (point.at > window.start) times.add(Math.max(window.start, point.at - .001));
-  }
-  const overlay = [...times].sort((a, b) => a - b).map((at, i) => `${i ? 'L' : 'M'} ${graphX(at)} ${graphY(offsetSpeed(valueAt(pattern, 'speed', at), otherPlayback() ? 0 : engine.levelOffset))}`).join(' ');
-  curveLayer.append(svg('path', { id: 'offset-curve', d: overlay, fill: 'none', stroke: 'var(--accent)', 'stroke-width': 2.5, 'pointer-events': 'none' }));
+  curveLayer.append(svg('path', { id: 'offset-curve', fill: 'none', stroke: 'var(--accent)', 'stroke-width': 2.5, 'pointer-events': 'none' }));
   // Only the active anchor's handles are shown, keeping dense curves readable.
   const speedPoints = pattern.tracks.speed;
   if (inspectorKind === 'point' && selectedTrack === 'speed' && pattern.interpolation === 'bezier' && speedPoints[selectedIndex]) {
@@ -747,8 +761,8 @@ function releaseValveGesture(id = null) {
   }
   renderLive();
 }
-for (const [id, track] of [['hold-minus-open', 'minus'], ['hold-plus-open', 'plus']]) {
-  const button = $(id);
+for (const button of document.querySelectorAll('[data-valve-hold]')) {
+  const id = button.id, track = button.dataset.valveHold;
   const begin = source => {
     if (valveGestures.has(id)) return;
     const hold = engine.beginValveHold(true, [track]); if (!hold) return;
@@ -788,8 +802,8 @@ function quickSetValue(slot = 1) {
   if (!Number.isInteger(value) || value < 0 || value > 100) throw Error('Quick set speed must be a whole percentage from 0 to 100.');
   return value;
 }
-bind('level-offset', 'input', () => { engine.setLevelOffset(Number($('level-offset').value)); renderTimeline(false); });
-bind('reset-level-offset', 'click', () => { engine.setLevelOffset(0); renderTimeline(false); });
+bind('level-offset', 'input', () => engine.setLevelOffset(Number($('level-offset').value)));
+bind('reset-level-offset', 'click', () => engine.setLevelOffset(0));
 window.addEventListener('blur', cancelEditingGestures);
 function selectQuickSet(slot) { engine.selectQuickSet(slot, engine.quickSetSlot === slot ? undefined : quickSetValue(slot)); }
 for (const slot of [1, 2]) {
@@ -986,7 +1000,7 @@ function readMappingOptions() {
   if (tabs !== 'all' && !tabs.length) throw Error('Choose at least one active tab.');
   const step = Object.hasOwn(STEP_ACTIONS, action) ? $('mapping-step').valueAsNumber : undefined;
   if (Object.hasOwn(STEP_ACTIONS, action) && !validStep(step)) throw Error('Choose a whole step from −100 to +100, excluding zero.');
-  return { ...(step !== undefined ? { step } : {}), tabs, action, min, max, deadzone, mode: ['plus', 'minus'].includes(action) ? $('mapping-mode').value : 'toggle', invert: !$('mapping-invert').closest('label').hidden && $('mapping-invert').checked };
+  return { ...(step !== undefined ? { step } : {}), tabs, action, min, max, deadzone, mode: HOLD_ACTIONS[action] ? 'hold' : ['plus', 'minus'].includes(action) ? $('mapping-mode').value : 'toggle', invert: !$('mapping-invert').closest('label').hidden && $('mapping-invert').checked };
 }
 function setLearningControls(active) {
   inputs.releaseHeld(); inputs.suspended = active;

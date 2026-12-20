@@ -3,6 +3,8 @@ const HELP = {
   'speed': 'Set a constant motor speed and take speed control from the script. Valve playback continues independently.',
   'hold-minus-open': 'Press and hold to open only Valve −. Release to restore its preceding manual or current script state.',
   'hold-plus-open': 'Press and hold to open only Valve +. Release to restore its preceding manual or current script state.',
+  'transport-hold-minus-open': 'Hold to open Valve − in any workspace. Release to restore its control. Assign Hold − open in Settings → Input bindings.',
+  'transport-hold-plus-open': 'Hold to open Valve + in any workspace. Release to restore its control. Assign Hold + open in Settings → Input bindings.',
   'record': 'Start or finish a separate take of requested motor speed and valve values, including manual adjustments.',
   'open-take': 'Open the recorded take in the editor so you can review and save it.',
   'play-builtin': 'Play the selected script stored in the device. Both valves close first; manual speed exits built-in playback.',

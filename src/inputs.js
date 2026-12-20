@@ -1,6 +1,7 @@
 import { clamp } from './patterns.js';
 
 export const ANALOG_ACTIONS = { speed: { min: 0, max: 100 }, levelOffset: { min: -50, max: 50 } };
+export const HOLD_ACTIONS = { holdPlusOpen: 'plus', holdMinusOpen: 'minus' };
 
 export const STEP_ACTIONS = { speedUp: 5, speedDown: -5, levelOffsetUp: 5, levelOffsetDown: -5 };
 export const validStep = value => Number.isInteger(value) && value !== 0 && value >= -100 && value <= 100;
@@ -15,6 +16,7 @@ export const ACTIONS = {
   levelOffsetUp: 'Level shift step +', levelOffsetDown: 'Level shift step −',
   quickSet1: 'Quick set 1', quickSet2: 'Quick set 2',
   plus: 'Valve +', minus: 'Valve −', play: 'Play script',
+  holdMinusOpen: 'Hold − open', holdPlusOpen: 'Hold + open',
   stop: 'Stop, keep valves', release: 'Stop and open valves', record: 'Record / finish take',
   returnSpeed: 'Return speed to script', returnPlus: 'Return valve + to script', returnMinus: 'Return valve − to script',
 };
@@ -214,7 +216,7 @@ export class InputManager {
       if (this.blocked.has(m)) continue;
       const wasDown = this.last.get(index) || false;
       this.last.set(index, down);
-      if ((m.action === 'plus' || m.action === 'minus') && m.mode === 'hold') {
+      if (HOLD_ACTIONS[m.action] || ((m.action === 'plus' || m.action === 'minus') && m.mode === 'hold')) {
         if (down !== wasDown) {
           const source = `${m.type}:${m.device}:${m.control}`;
           this.holds ??= new Map(); if (down) this.holds.set(source, m.action); else this.holds.delete(source);

@@ -351,13 +351,26 @@ export class PlaybackEngine {
   async stop(release = false, finalValves = {}) {
     this.transport?.stopped();
     this.valveHolds.clear(); this.valveHold = null; this.quickSetSpeed = null; this.quickSetSlot = null; this.speedBlend = null;
-    if (this.stopping) return;
+    if (this.stopping) {
+      const operation = this.stopOperation;
+      if (release && operation && !operation.release) {
+        operation.release = true;
+        for (const track of ['plus', 'minus']) {
+          this.endValveRequest(track, operation.requests[track]);
+          operation.requests[track] = this.beginValveRequest(track, true);
+        }
+        this.notify();
+      }
+      return operation?.done;
+    }
     this.playing = false; this.builtin = null; this.lastTick = null; this.generation++; this.lastSent = {};
     for (const [track, value] of Object.entries(finalValves)) { this.recordRequest(track, value); this.desired[track] = value; }
     this.finishRecording(); this.owners = { speed: 'manual', plus: 'manual', minus: 'manual' }; this.desired.speed = 0;
     this.clearValveRequests();
     const valveTargets = release ? { plus: true, minus: true } : finalValves;
     const requests = Object.fromEntries(Object.entries(valveTargets).map(([track, value]) => [track, this.beginValveRequest(track, value)]));
+    let complete;
+    const operation = this.stopOperation = { release, requests, done: new Promise(resolve => { complete = resolve; }) };
     this.stopping = true; this.notify();
     try {
       if (!this.device) return;
@@ -365,10 +378,11 @@ export class PlaybackEngine {
       const state = await this.queue.enqueue('STOP', async () => {
         let current = await this.device.stop(); this.acceptState(current);
         for (const [track, value] of Object.entries(finalValves)) {
+          if (operation.release) break;
           if (current[track === 'plus' ? 'strokePlusValve' : 'strokeMinusValve'] !== value) { current = await this.device.valve(track, value); this.acceptState(current); }
-          if (!release) this.endValveRequest(track, requests[track]);
+          if (!operation.release) this.endValveRequest(track, requests[track]);
         }
-        if (release) {
+        if (operation.release) {
           current = await this.device.valve('plus', true); this.acceptState(current); this.endValveRequest('plus', requests.plus);
           current = await this.device.valve('minus', true); this.acceptState(current); this.endValveRequest('minus', requests.minus);
         }
@@ -376,10 +390,10 @@ export class PlaybackEngine {
       }, true);
       if (!state?.skipped) {
         this.desired = { speed: 0, plus: !!state.strokePlusValve, minus: !!state.strokeMinusValve };
-        this.onLog(release ? 'Motor stop and both valve-open commands acknowledged. Physical vacuum release is unverified.' : Object.keys(finalValves).length ? 'Motor stop and final script valve state acknowledged.' : 'Motor stop acknowledged; valves unchanged.');
+        this.onLog(operation.release ? 'Motor stop and both valve-open commands acknowledged. Physical vacuum release is unverified.' : Object.keys(finalValves).length ? 'Motor stop and final script valve state acknowledged.' : 'Motor stop acknowledged; valves unchanged.');
       }
     } catch { /* Keep unknown/offline status on failure. */ }
-    finally { for (const [track, request] of Object.entries(requests)) this.endValveRequest(track, request); this.stopping = false; this.notify(); }
+    finally { for (const [track, request] of Object.entries(requests)) this.endValveRequest(track, request); this.stopping = false; this.stopOperation = null; complete(); this.notify(); }
   }
   beginRecording() {
     if (!this.connected || this.stopping) throw Error('Connect before recording.');
