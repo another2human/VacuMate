@@ -2,6 +2,8 @@
 
 A local browser app for controlling VacuGlide 2 and creating custom scripts.
 
+**This project is vibecoded: developed with AI coding assistance, guided by human prompts and feedback.**
+
 ## Features
 
 - Live motor speed and independent valve controls
