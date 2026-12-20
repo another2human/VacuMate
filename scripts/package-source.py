@@ -19,6 +19,7 @@ def package_source():
         'README.md', 'index.html', 'styles.css', 'package.json', 'server.mjs',
         'go.mod', 'go.sum', 'launcher.go', 'launcher_test.go', 'lifecycle.go', 'lifecycle_test.go', 'package-lock.json', '.gitignore', 'docs/SHUTDOWN.md',
         'docs/DEVICE_TESTING.md', 'docs/FUNSCRIPT_IMPORT.md', 'docs/THIRD_PARTY_NOTICES.txt',
+        'docs/USER_GUIDE.md', 'docs/screenshots/live-control.png', 'docs/screenshots/scripts.png',
     )]
     for folder, pattern in (('backend', '*.mjs'), ('tests/fixtures', '*.mjs'), ('src', '*.js'), ('tests', '*.test.js'), ('scripts', '*.mjs'), ('scripts', '*.py')):
         files.extend(sorted((ROOT / folder).glob(pattern)))
