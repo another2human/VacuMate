@@ -1,6 +1,6 @@
 {
   "name": "vacumate",
-  "version": "0.22.1",
+  "version": "0.22.6",
   "private": true,
   "type": "module",
   "scripts": {

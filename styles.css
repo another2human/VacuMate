@@ -315,3 +315,39 @@ h1,h2,h3,h4{overflow-wrap:break-word;min-width:0;font-weight:500}.owner,.pill,.b
 .transport-valve-hold.held{background:var(--accent);color:var(--legacy-color-13);border-color:var(--accent)}
 .transport-play-group{flex-wrap:wrap;flex-shrink:1;max-width:100%}
 .transport-buttons{min-width:0;max-width:100%}
+
+/* Default control panels follow their content; explicit custom sizes stay intact. */
+.panel-grid[data-layout=default]{height:auto;overflow:visible;align-items:start!important}
+.panel-grid[data-layout=default]>.panel-shell{align-self:start;min-height:0}
+.panel-grid[data-layout=default]>.panel-shell>.panel-content{flex:0 1 auto}
+.panel-grid[data-layout=default][data-workspace=live]{height:auto;grid-template-columns:repeat(3,minmax(0,1fr))!important;grid-template-rows:auto 1fr;grid-template-areas:'valves speed activity' 'valves speed device'!important}
+.panel-grid[data-layout=default][data-workspace=live]>.panel-shell{min-height:0}
+.panel-grid[data-layout=default][data-workspace=generator]{grid-template-rows:auto auto}
+.panel-grid[data-layout=default][data-workspace=generator]>.panel-shell{min-height:0}
+.panel-grid[data-layout=default][data-workspace=generator]:has([data-layout-panel=bursts-recovery]>.panel-content>.generator-control-fields>:not([hidden])){grid-template-rows:auto auto auto;overflow:visible}
+.panel-grid[data-layout=default][data-workspace=experimental]{grid-template-rows:auto}
+.panel-grid[data-layout=default][data-workspace=sequencer]{grid-template-rows:auto auto;overflow:visible}
+/* Graphs need a working canvas rather than a height derived from their controls. */
+.panel-grid[data-layout=default] [data-layout-panel=animation]>.panel-content{flex:1}
+.panel-grid[data-layout=default][data-workspace=scripts] [data-layout-panel=animation]{height:clamp(380px,var(--workspace-height),650px)}
+@media(min-width:801px) and (max-width:1100px){
+  .panel-grid[data-layout=default][data-workspace=live]{grid-template-columns:repeat(2,minmax(0,1fr))!important;grid-template-rows:auto auto;grid-template-areas:'valves speed' 'activity device'!important}
+  .panel-grid[data-layout=default][data-workspace=experimental]{grid-template-rows:auto auto}
+}
+@media(max-width:800px){
+  .panel-grid[data-layout=default][data-workspace=live]{grid-template-columns:minmax(0,1fr)!important;grid-template-rows:auto!important;grid-template-areas:none!important}
+}
+
+.fi-variation{margin:var(--space-sm) 0;padding-top:var(--space-sm);border-top:1px solid var(--border)}
+.fi-variation>label{display:flex;flex-direction:row;align-items:center;justify-content:space-between;gap:var(--space-xs)}
+.fi-variation output{color:var(--accent);font-variant-numeric:tabular-nums}
+.fi-variation input[type=range]{width:100%;margin:var(--space-xs) 0}
+.fi-variation .range-labels{gap:var(--space-xs);font-size:11px;flex-wrap:wrap}
+.fi-variation p{margin-top:var(--space-xs)}
+
+.fi-preset-help{grid-column:1/-1}
+.fi-card svg.fi-valve-preview{height:64px;margin-top:0}
+
+.fi-fields label[hidden]{display:none}
+
+.fi-fields [data-valve-reroll][hidden]{display:none}

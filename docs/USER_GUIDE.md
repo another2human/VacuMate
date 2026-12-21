@@ -259,3 +259,8 @@ Choose **Scripts → Funscript import → Load funscript…**, or select a raw f
 In **Settings → Input bindings**, use the dedicated **Hold − open** and **Hold + open** rows to learn keyboard, MIDI or gamepad controls. New bindings default to All tabs and always use momentary behavior. Stop, disconnection and focus loss clear holds. A tab-specific binding releases when it leaves its active tabs.
 
 The Scripts level-shift curve also refreshes immediately for mapped inputs, alongside its value readout.
+
+
+### Content-sized default panels
+
+Default control panels fit their contents instead of stretching to fill the screen. On a wide Live view, Valves sits on the left, Motor speed in the middle, and Session activity above Device scripts on the right. Timeline panels retain an editing canvas. Saved custom panel sizes remain unchanged. To adopt updated defaults for a customized workspace, choose Editor mode → Reset layout → Save layout.
