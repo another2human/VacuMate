@@ -32,8 +32,8 @@ const liveValves = createValveControl({ label: 'Valve state', onChange: values =
 $('live-valves').append(liveValves.root);
 const SVG = 'http://www.w3.org/2000/svg';
 const labels = { speed: 'Motor speed', plus: 'Valve +', minus: 'Valve −' };
-const colors = { speed: '#d2fa7b', plus: '#b29cfa', minus: '#f5ae78' };
-let view = 'live', lastWorkspace = 'live', inspectorKind = 'general', pattern = { ...generatePattern({ type: 'ramp', duration: 12000, period: 12000 }), name: 'Untitled script', interpolation: 'bezier' }, dirty = true, library = [], libraryHealthy = true;
+const colors = { speed: 'var(--accent)', plus: 'var(--purple)', minus: 'var(--orange)' };
+let view = 'live', lastWorkspace = 'live', inspectorKind = 'general', pattern = { ...generatePattern({ type: 'ramp', duration: 30000, period: 30000 }), name: 'Untitled script', interpolation: 'bezier' }, dirty = true, library = [], libraryHealthy = true;
 let generatedPattern = null, generatorOpen = false;
 let editGesture = null, editWasRunning = false, editWasConnected = false;
 const valveGestures = new Map();
@@ -307,7 +307,7 @@ function renderTimeline(refreshInspector = true) {
   const defs = svg('defs', {}), clip = svg('clipPath', { id: 'speed-window-clip' }); clip.append(svg('rect', { x: left, y: 0, width, height: 370 })); defs.append(clip); root.append(defs);
   const curveLayer = svg('g', { 'clip-path': 'url(#speed-window-clip)' }); root.append(curveLayer);
   const speedPath = pathFor('speed', pattern.tracks.speed, width * pattern.duration / visibleTime().span, left - visibleTime().start / visibleTime().span * width);
-  curveLayer.append(svg('path', { d: `${speedPath} L ${GRAPH.right} ${graphY(0)} L ${left} ${graphY(0)} Z`, fill: '#ffffff05', 'pointer-events': 'none' }));
+  curveLayer.append(svg('path', { d: `${speedPath} L ${GRAPH.right} ${graphY(0)} L ${left} ${graphY(0)} Z`, fill: 'var(--curve-fill)', 'pointer-events': 'none' }));
   curveLayer.append(svg('path', { d: speedPath, fill: 'none', stroke: 'var(--muted)', 'stroke-dasharray': '5 4', 'stroke-width': 2, 'pointer-events': 'none' }));
   curveLayer.append(svg('path', { id: 'offset-curve', fill: 'none', stroke: 'var(--accent)', 'stroke-width': 2.5, 'pointer-events': 'none' }));
   // Only the active anchor's handles are shown, keeping dense curves readable.

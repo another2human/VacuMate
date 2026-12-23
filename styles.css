@@ -1,6 +1,6 @@
 /* Hallmark · shape: app screen · genre: modern-minimal · theme: Console (dealt 2/3) · redesign: full · nav: horizontal workspace · signature: direct motor reading · states: existing · console: graphite · axes: dark/grotesk-sans/chromatic-amber · posture: restrained · v2.0.0 */
 /* Hallmark · pre-emit critique: dense controls need room; removed sidebar and ornamental dial. Visual review pending. */
-/* Hallmark · waive 24b: existing compact control geometry is retained to preserve editor density and saved layouts. */
+/* Hallmark · waive 24b · existing compact editor controls and saved layouts · preserve control density and user layouts during this component update */
 /* Hallmark · waived: system fonts preserve local offline operation; legacy semantic chart colors retained as tokens. */
 :root {
   color-scheme: dark;
@@ -351,3 +351,23 @@ h1,h2,h3,h4{overflow-wrap:break-word;min-width:0;font-weight:500}.owner,.pill,.b
 .fi-fields label[hidden]{display:none}
 
 .fi-fields [data-valve-reroll][hidden]{display:none}
+
+/* Shared valve actions include the device-reported state, independently of holds. */
+.transport-valves{display:flex;align-items:stretch;border:1px solid var(--border);border-radius:3px;overflow:hidden}
+.transport-valves .transport-valve-hold{display:flex;align-items:center;justify-content:center;gap:var(--space-xs);border:0;border-radius:0;padding:var(--space-xs) var(--space-sm);min-height:54px}
+.transport-valves .transport-valve-hold+.transport-valve-hold{border-left:1px solid var(--border)}
+.transport-valves .transport-valve-hold.held{background:var(--raised);color:var(--accent)}
+.transport-valves .transport-valve-hold:focus-visible{outline-offset:-3px}
+.valve-marker{display:grid;place-items:center;flex:none;width:21px;height:21px;box-sizing:border-box;border:1.5px solid var(--muted);border-radius:50%;font-size:16px;line-height:1;color:var(--text)}
+.transport-valve-hold[data-state=open] .valve-marker{background:var(--accent);border-color:var(--accent);color:var(--ink-on-accent)}
+.transport-valve-hold[data-state=unknown] .valve-marker{border-style:dashed}
+.transport-valve-hold.pending .valve-marker{outline:2px solid var(--accent);outline-offset:3px}
+.valve-hold-copy{display:grid;gap:var(--space-3xs);text-align:left}
+.valve-hold-status{color:var(--muted);font-size:10px;font-weight:400}
+
+/* Editor palette follows the existing Console tokens instead of legacy lime. */
+:root{--graph-bg:var(--bg);--curve-fill:color-mix(in srgb,var(--text) 2%,transparent);--selection-fill:color-mix(in srgb,var(--accent) 20%,transparent)}
+#view-scripts{--legacy-color-12:var(--bg);--legacy-color-32:var(--panel);--legacy-color-33:var(--bg);--legacy-color-34:var(--raised);--legacy-color-35:var(--muted);--legacy-color-36:var(--text);--legacy-color-37:var(--text);--legacy-color-39:var(--border);--legacy-color-40:var(--border);--legacy-color-41:var(--muted);--legacy-color-43:var(--muted);--legacy-color-44:var(--text);--legacy-color-45:var(--border);--legacy-color-46:var(--border);--legacy-color-47:var(--raised);--legacy-color-48:var(--text);--legacy-color-49:var(--hover);--legacy-color-50:var(--text);--legacy-color-57:var(--raised);--legacy-color-67:var(--panel)}
+/* Let the entire speed curve and both valve lanes determine the default height. */
+.panel-grid[data-layout=default] .generator-preview{height:auto;min-height:294px;max-height:none;background:var(--bg);overflow:visible}
+.panel-grid[data-layout=default] .generator-preview svg{height:auto;min-height:294px;width:100%}

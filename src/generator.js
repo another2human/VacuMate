@@ -39,7 +39,7 @@ function randomSource(seed) {
 export function generatorOptions(input = {}) {
   const profile = input.profile ?? (input.mode && input.mode !== 'flowing' ? 'balanced' : 'flowing-waves');
   if (profile !== 'custom' && !Object.hasOwn(GENERATOR_PRESETS, profile)) throw Error('Choose a generator profile.');
-  const options = { ...EXTRA_VALVE_DEFAULTS, ...GENERATOR_PRESETS[profile === 'custom' ? 'balanced' : profile], duration: 120000, seed: 'vacumate', generateValves: false, valves: 'alternate', restValves: 'open', shapeVariation: false, ...(input.generalVariance !== undefined ? variationSettings(input.generalVariance) : {}), ...input, profile };
+  const options = { ...EXTRA_VALVE_DEFAULTS, ...GENERATOR_PRESETS[profile === 'custom' ? 'balanced' : profile], duration: 30000, seed: 'vacumate', generateValves: false, valves: 'alternate', restValves: 'open', shapeVariation: false, ...(input.generalVariance !== undefined ? variationSettings(input.generalVariance) : {}), ...input, profile };
   if (input.generalVariance !== undefined) for (const [key, value] of Object.entries(flowVariationSettings(input.generalVariance))) if (input[key] === undefined) options[key] = value;
   for (const [key, legacy, scale] of [['peakVariation', 'speedVariation', 1], ['valleyVariation', 'speedVariation', 1], ['durationVariation', 'timingVariation', 1], ['riseFallVariation', 'shapeMix', 1]]) {
     if (input[key] === undefined && input[legacy] !== undefined) options[key] = input[legacy] * scale;

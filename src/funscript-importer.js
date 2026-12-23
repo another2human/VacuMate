@@ -96,7 +96,7 @@ export class FunscriptImporter {
   draw(){const p=this.project;this.el('use-selection').disabled=!p||!this.selection;if(!p)return;this.zoom=Math.min(Math.max(250,this.zoom),p.source.duration);this.pan=Math.max(0,Math.min(this.pan,p.source.duration-this.zoom));this.el('window').value=(this.zoom/1000).toFixed(2);this.el('pan').max=p.source.duration-this.zoom;this.el('pan').value=this.pan;this.el('cursor').value=(this.cursor/1000).toFixed(2);this.el('selection').textContent=this.selection?`Selected ${(this.selection.start/1000).toFixed(2)}–${(this.selection.end/1000).toFixed(2)} s`:'Click to move the editing cursor; drag to select a passage.';
     const canvas=this.el('heatmap'),w=Math.max(300,Math.round(canvas.clientWidth||800));canvas.width=w;const ctx=canvas.getContext('2d');ctx.clearRect(0,0,w,170);ctx.font='12px system-ui';
     for(const [row,key,label]of [[0,this.el('source-metric').value,this.el('source-metric').value==='rhythm'?'Source cycle rhythm':'Source movement'],[1,'output','Converted motor']]){ctx.fillStyle='#a1b29f';ctx.fillText(label,6,row*76+15);for(let x=0;x<w;x++){const t=this.pan+x/w*this.zoom,index=Math.min(599,Math.floor(t/p.source.duration*600)),v=this.heatmap?.[key]?.[index];ctx.fillStyle=v==null?'#29312b':`hsl(${100-v*65} 65% ${20+v*40}%)`;ctx.fillRect(x,row*76+23,1,32);}ctx.fillStyle='#a1b29f';ctx.fillText(`${(this.pan/1000).toFixed(1)}s`,4,row*76+70);ctx.fillText(`${((this.pan+this.zoom)/1000).toFixed(1)}s`,w-75,row*76+70);}
-    if(this.selection){ctx.fillStyle='#d2fa7b33';ctx.fillRect((this.selection.start-this.pan)/this.zoom*w,0,(this.selection.end-this.selection.start)/this.zoom*w,153);}ctx.fillStyle='#fff';ctx.fillRect((this.cursor-this.pan)/this.zoom*w,0,1,153);
+    if(this.selection){ctx.fillStyle=getComputedStyle(this.root).getPropertyValue('--selection-fill').trim();ctx.fillRect((this.selection.start-this.pan)/this.zoom*w,0,(this.selection.end-this.selection.start)/this.zoom*w,153);}ctx.fillStyle='#fff';ctx.fillRect((this.cursor-this.pan)/this.zoom*w,0,1,153);
     const valves=this.el('valve-preview');valves.replaceChildren();
     if(this.preview){
       const ns='http://www.w3.org/2000/svg';
@@ -109,6 +109,6 @@ export class FunscriptImporter {
         }
       }
     }
-    const graph=this.el('curve');graph.replaceChildren();if(this.preview){const ns='http://www.w3.org/2000/svg',path=document.createElementNS(ns,'path');let d='';for(let i=0;i<=500;i++){const sourceTime=this.pan+i/500*this.zoom;if(sourceTime<p.range.start||sourceTime>p.range.end)continue;const value=valueAt(this.preview,'speed',sourceTime-p.range.start);d+=`${d?'L':'M'}${i*2},${170-value*1.6}`;}path.setAttribute('d',d);path.setAttribute('stroke','#d2fa7b');path.setAttribute('fill','none');path.setAttribute('stroke-width','2');graph.append(path);}
+    const graph=this.el('curve');graph.replaceChildren();if(this.preview){const ns='http://www.w3.org/2000/svg',path=document.createElementNS(ns,'path');let d='';for(let i=0;i<=500;i++){const sourceTime=this.pan+i/500*this.zoom;if(sourceTime<p.range.start||sourceTime>p.range.end)continue;const value=valueAt(this.preview,'speed',sourceTime-p.range.start);d+=`${d?'L':'M'}${i*2},${170-value*1.6}`;}path.setAttribute('d',d);path.setAttribute('stroke','var(--accent)');path.setAttribute('fill','none');path.setAttribute('stroke-width','2');graph.append(path);}
   }
 }

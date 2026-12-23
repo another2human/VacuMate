@@ -9,11 +9,13 @@ export function valveIndicator(engine, track) {
 
 export function renderValveIndicators(engine, root = document) {
   for (const track of ['plus', 'minus']) {
-    const element = root.getElementById(`valve-indicator-${track}`);
+    const element = root.getElementById(`transport-hold-${track}-open`);
     const { state, pending, label } = valveIndicator(engine, track);
     element.dataset.state = state;
     element.classList.toggle('pending', pending);
-    element.setAttribute('aria-label', label);
-    element.dataset.tooltip = `${label}. Device report, not a physical sensor reading.`;
+    const symbol = track === 'plus' ? '+' : '−';
+    element.setAttribute('aria-label', `Hold Valve ${symbol} open. ${label}. Release to restore control.`);
+    root.getElementById(`valve-status-${track}`).textContent = `${state === 'unknown' ? 'Unknown' : state === 'open' ? 'Open' : 'Closed'}${pending ? ' (pending)' : ''}`;
+    element.dataset.tooltip = `Hold to open Valve ${symbol}; release to restore control. ${label}. Device report, not a physical sensor reading. Input bindings are available in Settings.`;
   }
 }

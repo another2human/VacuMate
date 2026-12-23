@@ -30,7 +30,7 @@ export class ScriptTimeline {
   constructor({ root, panRoot = root, onView, onSelect, onEdit, onPlay, canEdit, onError, onGestureStart, onGestureEnd }) {
     Object.assign(this, { root, onView, onSelect, onEdit, onPlay, canEdit, onError, onGestureStart, onGestureEnd });
     this.gesture = new EditGesture(root, { onStart: onGestureStart, onEnd: onGestureEnd, onError });
-    this.start = 0; this.span = Infinity; this.cursor = 0; this.follow = true; this.selectedTrack = 'speed'; this.selectedIndex = 0;
+    this.start = 0; this.span = 30000; this.defaultView = true; this.cursor = 0; this.follow = true; this.selectedTrack = 'speed'; this.selectedIndex = 0;
     root.innerHTML = `<div class="animation-tools"><label class="inline-label">Visible range (s)<input title="Zoom only. Change Script duration in Script settings to change the script length." data-field="zoom" type="number" min="0.25" step="0.25"></label><button data-action="out" class="secondary" aria-label="Zoom out">−</button><input data-field="zoom-slider" type="range" min="0" max="1000" value="0" aria-label="Script timeline zoom" data-tooltip="Drag right to zoom in. Changes only the visible range."><button data-action="in" class="secondary" aria-label="Zoom in">+</button><button data-action="fit" class="secondary">Fit script</button><label class="inline-label"><input data-field="follow" type="checkbox" checked> Follow playhead</label><label class="inline-label">Edit cursor (s)<input data-field="cursor" type="number" min="0" step="0.01" value="0"></label><button data-action="play" class="primary">Play from cursor</button></div><label class="animation-pan"><span class="sr-only">Scroll timeline</span> <input data-field="pan" type="range" min="0" step="1" value="0"></label><div class="animation-ruler-row"><span class="animation-property-heading">Properties</span><div class="animation-ruler" data-part="ruler"></div></div><div class="animation-tracks" data-part="tracks"></div><div class="animation-tools"><button data-action="add" class="secondary">◆ Add keyframe at cursor</button><span data-part="status" class="mono"></span></div>`;
     const act = (name, fn) => root.querySelector(`[data-action="${name}"]`).onclick = () => this.run(fn);
     act('in', () => this.view(this.start, this.window().span / 2));
@@ -119,16 +119,17 @@ export class ScriptTimeline {
   window() { return timeWindow(this.pattern.duration, this.start, this.span); }
   view(start, span) { const window = timeWindow(this.pattern.duration, start, span); this.start = window.start; this.span = window.span; this.render(this.pattern, this.selectedTrack, this.selectedIndex); this.onView(); }
   cancelGesture() { this.gesture.finish(); }
-  reset() { this.finishCursor?.(); this.cancelGesture(); this.start = 0; this.span = Infinity; this.cursor = 0; }
+  reset() { this.finishCursor?.(); this.cancelGesture(); this.start = 0; this.span = 30000; this.defaultView = true; this.cursor = 0; }
   render(pattern, track, index, valveMode = this.valveMode || 'combined') {
     const active = this.root.contains(document.activeElement) ? document.activeElement : null;
     const focusKey = active?.classList.contains('animation-keyframe') ? `${active.parentElement.dataset.track}:${active.dataset.index}` : null;
     this.valveMode = valveMode;
     // A changed script length should be visible immediately, even after Fit or zoom.
-    if (this.pattern && this.pattern.duration !== pattern.duration) {
+    if (!this.defaultView && this.pattern && this.pattern.duration !== pattern.duration) {
       this.start = 0;
       this.span = Infinity;
     }
+    this.defaultView = false;
     this.pattern = pattern; this.selectedTrack = track; this.selectedIndex = index; this.cursor = Math.min(this.cursor, pattern.duration - .001);
     const window = this.window(); this.start = window.start;
     if (document.activeElement !== this.field('zoom')) this.field('zoom').value = +(window.span / 1000).toFixed(3);
