@@ -124,7 +124,7 @@ The preview shows the speed curve and both valve lanes; bright means open and di
 3. Connect. This only discovers the API cluster and reads state. It does not start or stop the device.
 4. Operate controls deliberately during your own device test session.
 
-Successful connection codes are automatically remembered locally in this browser on this computer (up to 20, most recently used first). The dropdown shows masked labels; selecting one fills the password field and still requires Connect. Failed attempts and simulator connections are not saved. Use × beside the dropdown to forget the selected code. Forgetting removes its saved copy without disconnecting the current session. Codes are stored in browser local storage, not encrypted. They stay separate from settings/library exports, diagnostics reports, the development server, source files, and release packages. Changing browser/profile or port uses a separate history. The browser sends typed commands to the local gateway; the server calls the vendor over HTTPS with `x-device-token`. The backend keeps session credentials in memory only, independent of the optional browser history. Cluster hosts are restricted to the documented vendor clusters. A compatible local gateway is required; opening the HTML through an unrelated static server does not enable live device control.
+Select **Remember** before connecting to save a successful connection code in this browser (up to 20, most recently used first). The dropdown shows masked labels; selecting one fills the password field and still requires Connect. Failed attempts and simulator connections are not saved. Use **Forget device** beside the dropdown to forget the selected code. Forgetting removes its saved copy without disconnecting the current session. Codes are stored in browser local storage, not encrypted. They stay separate from settings/library exports, diagnostics reports, the development server, source files, and release packages. Changing browser/profile or port uses a separate history. The browser sends typed commands to the local gateway; the server calls the vendor over HTTPS with `x-device-token`. The backend keeps session credentials in memory only, independent of the optional browser history. Cluster hosts are restricted to the documented vendor clusters. A compatible local gateway is required; opening the HTML through an unrelated static server does not enable live device control.
 
 Commands follow the [official VacuGlide HTTP API](https://developers.autoblow.com/reference/http-api-v1-vacuglide/). The app streams direct speed/valve commands rather than uploading funscripts: the documented upload format does not include valve tracks, and funscript positions are converted into speeds by the service. The dedicated Funscript import workspace converts source positions into explicit motor-speed curves and optional valve events. [Import workflow and limits](FUNSCRIPT_IMPORT.md) covers tuning, Auto, heatmaps, passages and local video.
 
@@ -264,3 +264,49 @@ The Scripts level-shift curve also refreshes immediately for mapped inputs, alon
 ### Content-sized default panels
 
 Default control panels fit their contents instead of stretching to fill the screen. On a wide Live view, Valves sits on the left, Motor speed in the middle, and Session activity above Device scripts on the right. Timeline panels retain an editing canvas. Saved custom panel sizes remain unchanged. To adopt updated defaults for a customized workspace, choose Editor mode → Reset layout → Save layout.
+
+## Controller setup and motor limits
+
+Start in the simulator. In Settings, enable MIDI and select the plus button under MIDI for Motor speed. Choose **Endless knob** for a relative MIDI control. Set the step per click and the minimum and maximum, then choose **Learn input**. Turn slowly two clicks clockwise, then two clicks counterclockwise when prompted. Wait for the saved message. Setup ignores movement commands. The app expects one repeatable MIDI control change value per direction. Extra values from fast turns are ignored until you teach them separately. If the controller sends positions, choose **Position** instead.
+
+**Test knob** lets you try the current step size and range before saving. Stop playback first. Use the on-screen arrows without hardware, or turn the selected learned MIDI knob. For a saved binding, open its options with the three dots. The preview starts at zero and respects the app speed limit. It displays the incoming MIDI value and flags unrecognized signals. Controller actions stay paused while the test is open.
+
+Choose **Reset to zero** to try restarting. Stop turning for half a second before choosing **Finish test** or pressing Escape. Finishing leaves the saved mapping unchanged. Use **Save binding options** to keep changes or **Learn input** to assign a new knob.
+
+**Learn fast turns** is optional. If a knob sends different MIDI values when turned quickly, enable MIDI and open **Test knob** for its saved binding.
+
+1. Choose **Learn fast turns**. Turn clockwise slowly at first, then make several fast clockwise turns.
+2. Stop turning and select **Next direction**. Repeat counterclockwise.
+3. Choose **Try signals** and verify both directions in the preview. Only repeated extra values unique to one direction are recognized. Values 0 and 64 are excluded from extra signals.
+4. Choose **Save signals** to replace the extra values for this knob. Each recognized message changes speed by one configured step, regardless of its MIDI value. The saved range and step size stay unchanged.
+
+**Cancel** discards the new signals. **Forget fast turns** removes saved extras immediately and keeps the original two slow clicks. If both directions always send the same two values as slow turns, the original binding already handles them.
+
+After Stop or Release completes, a clockwise click starts at the configured minimum or one step if the minimum is zero. Counterclockwise clicks leave it stopped. A position control must reach its low end first. For an existing position binding, open its options, choose **Calibrate range**, move it through its full travel and save. Stop first.
+
+**Motor limits** applies a ceiling to manual controls, Quick sets and app playback. The session timer starts with playback or positive manual speed. Setting manual speed to zero keeps the session timer running. Stop or Release ends it. The timer requests Stop through the app and depends on a running browser and working connection. Built-in scripts run on the device and can exceed the ceiling. Accept the warning separately each time to run one.
+
+In Scripts, **Estimated commands** shows a blue stepped line for motor requests at the selected pacing, playback rate, level offset and speed cap. Zoom in to inspect individual steps. The estimate assumes no competing requests. Network delays, valve changes, live overrides and physical response can differ.
+
+## Protecting and sharing work
+
+**Settings → Backups and recovery** saves library scripts, sequences, controller bindings and preferences. Restore merges libraries, keeps conflicting copies and replaces settings. Backups can contain private filenames and source data. They exclude connection codes, local video files and unsaved drafts. Only restore trusted files. Previously remembered codes remain until you select each one and choose **Forget device**.
+
+Script editor drafts are saved locally every three seconds while edited. Recover opens a copy. Delete snapshots you no longer need. Save finished takes by opening them in Scripts and saving the script. Back up regularly since browser storage can be cleared or fill up.
+
+Use **Share copy** for a generic script with playable tracks only. Keep the original editable project for reconversion. If another tab changes the same script, export your current work before reloading.
+
+## Precision speed controls
+
+In Live, use **−1** or **+1** beside the motor speed to fine-tune by one percentage point. **−5** and **+5** make larger adjustments. Each press starts from the requested value and respects your maximum. For example, +5 at 38% with a 40% limit requests 40%.
+
+During local script playback, these buttons take manual control of speed and leave the valves on their current controls. Choose **Return to script** to resume automated speed. As with the slider, changing speed during a built-in device script replaces it with constant speed. Use **Stop** or **Release** to end playback.
+
+## Reading command history
+
+Open **Settings → Diagnostics → Command history** to compare motor and valve requests with replies. Choose a control to filter the list. **Freeze view** pauses the display while playback and data collection continue. Clear history removes these rows without sending any commands.
+
+- **Queue wait** measures time between requesting a change and dispatching it. **Round trip** measures time from dispatch to reply.
+- **Skipped** means the request was replaced or cancelled before dispatch. Rapid slider changes can produce several skipped requests as the app keeps the latest value.
+- **Matched** and **Different** compare the reported target with your request. **Unknown** means the reply lacked a usable value. **Failed** indicates a command error. These results cannot confirm physical movement.
+- The display shows the newest 12 matching requests. The session report includes up to 200 recent requests regardless of the filter or freeze setting. Changing connections clears the history. Stop, Release, status checks and device script launches are outside this history.

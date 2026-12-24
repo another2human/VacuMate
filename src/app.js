@@ -1,3 +1,7 @@
+import { installHistory } from './command-history.js';
+import { pacedPath } from './pacing-preview.js';
+import { installPreferences } from './preferences.js';
+import { installRecovery } from './recovery.js';
 import { visibleKeyframes } from './keyframe-visibility.js';
 import { FunscriptImporter } from './funscript-importer.js';
 import { APP_VERSION } from './version.js';
@@ -15,8 +19,9 @@ import { TRACKS, clamp, clone, generatePattern, parseLibrary, uid, validatePatte
 import { SimulatedDevice } from './api.js';
 import { LocalDevice, LocalSession } from './local-session.js';
 import { PlaybackEngine, offsetSpeed, compatibleLiveEdit } from './engine.js';
+import { installKnobPreview } from './knob-preview.js';
 import { ACTIONS, ANALOG_ACTIONS, HOLD_ACTIONS, STEP_ACTIONS, validStep, bindingStep, steppedValue, INPUT_TABS, bindingTabs, scopeLabel, bindingConflicts, overlappingTabs, assignBinding, InputManager } from './inputs.js';
-import { readLibrary, readSettings, writeLibrary, writeSettings } from './storage.js';
+import { mergeLibrary, lockLibrary, readLibrary, readSettings, writeLibrary, writeSettings } from './storage.js';
 import { getHandle, segmentControls, moveAnchor, moveHandle, normalizeHandles, resetTangents } from './curves.js';
 import { createValveControl } from './valve-control.js';
 import { ValveEditor } from './valve-editor.js';
@@ -68,6 +73,7 @@ function setView(next, layoutApproved = false) {
   if (panelLayout?.editing && !layoutApproved) { panelLayout.guard(() => setView(next, true)); return; }
   releaseValveGesture(); cancelEditingGestures(); sequenceStudio?.gesture.finish(); sequenceStudio?.endCursor();
   view = next; inputs.setContext(next);
+  if (view === 'diagnostics') renderHistory();
   panelLayout?.setWorkspace(next === 'scripts' ? funscriptOpen ? 'funscript' : generatorOpen ? 'generator' : 'scripts' : next);
   if (next === 'live' || next === 'scripts' || next === 'sequencer' || next === 'experimental') lastWorkspace = next;
   document.querySelectorAll('.view').forEach(el => { el.hidden = el.id !== `view-${next}`; });
@@ -103,6 +109,28 @@ function showInspector(kind) {
 bind('script-settings', 'click', () => { showInspector('general'); renderTimeline(false); });
 
 const engine = new PlaybackEngine({ interval: settings.commandInterval, onChange: () => renderLive(), onLog: (message, level) => { log(message, level); if (level === 'error') toast(message, true); } });
+const renderHistory = installHistory(engine.history, $);
+const pristineDraft = JSON.stringify(pattern);
+const requireIdle = installPreferences({
+  $, bind, engine, download, toast, render: renderLive, getSettings: () => settings,
+  getLibrary: () => library, getPattern: () => pattern,
+  isLearning: () => inputs.learning || inputs.gate || pendingOptions,
+  onSettings: next => { settings = next; },
+  onRestore: result => {
+    library = result.patterns; settings = result.settings; sequenceStudio.library = result.sequences;
+    engine.queue.interval = settings.commandInterval;
+    $('command-interval').value = settings.commandInterval;
+    $('quick-set-speed').value = settings.quickSetSpeed;
+    $('quick-set-speed-2').value = settings.quickSetSpeed2;
+    inputs.setMappings(settings.mappings); chooseMapping('speed','midi');
+    renderLibrary(); sequenceStudio.render(); renderTimeline();
+  }
+});
+const speedSteps = document.querySelectorAll('[data-speed-step]');
+for (const button of speedSteps) {
+  const step = Number(button.dataset.speedStep);
+  button.addEventListener('click', () => engine.adjustSpeed(step));
+}
 const originalAcceptState = engine.acceptState.bind(engine);
 engine.acceptState = state => { lastStateAt = Date.now(); originalAcceptState(state); };
 const originalLost = engine.connectionLost.bind(engine);
@@ -141,6 +169,7 @@ const inputs = new InputManager({
   onLearn: mapping => capturedMapping(mapping),
   onLearningEnd: reason => finishLearningUI(reason),
   onStatus: (type, devices) => {
+    if (type === 'guide') { $('learn-status').textContent = devices; return; }
     if (type === 'error') { toast(devices, true); return; }
     const id = type === 'midi' ? 'midi-device' : 'gamepad-device';
     const previous = $(id).value;
@@ -152,6 +181,8 @@ const inputs = new InputManager({
   },
 });
 
+inputs.speedBlocked = () => !engine.connected || engine.stopping;
+let lastConnection;
 let inputPlaybackId = engine.pattern?.id;
 function renderPickup() {
   const status = inputs.pickupStatus();
@@ -161,6 +192,8 @@ function renderPickup() {
 
 function renderLive() {
   if (!$('speed')) return;
+  const connection = engine.connected && !engine.stopping;
+  if (lastConnection !== connection) { lastConnection = connection; inputs.rearm('speed'); }
   if (typeof inputPlaybackId !== 'undefined' && inputPlaybackId !== engine.pattern?.id) { inputPlaybackId = engine.pattern?.id; inputs.rearm('levelOffset'); }
   renderPickup();
   const live = engine.device?.kind === 'live';
@@ -170,10 +203,16 @@ function renderLive() {
   $('notice').hidden = connected;
   $('notice').className = `notice${!connected ? ' error' : live ? ' live' : ''}`;
   $('notice').textContent = !connected ? 'Connection lost · State unknown. Reconnect, then press Play to restart.' : live ? 'Live device · Controls send real commands. Device timing and physical vacuum release remain unverified.' : 'Simulator · No physical device commands. Scripts and settings stay in this browser.';
+  const remaining = engine.deadline === null ? '' : Math.max(0, Math.ceil((engine.deadline - engine.now()) / 1000)) + ' s left';
+  $('limit-status').textContent = [engine.speedLimit < 100 ? (engine.builtin !== null ? 'Built-in · uncapped' : 'Max ' + engine.speedLimit + '%') : '', remaining].filter(Boolean).join(' · ');
   $('speed-value').textContent = engine.desired.speed;
   $('speed-gauge').style.setProperty('--speed', engine.desired.speed);
   $('speed').value = engine.desired.speed;
-  $('speed').disabled = !connected || engine.stopping;
+  $('speed').disabled = !connected || engine.stopping || engine.knobSetup;
+  for (const button of speedSteps) {
+    button.disabled = $('speed').disabled || (Number(button.dataset.speedStep) < 0
+      ? engine.desired.speed <= 0 : engine.desired.speed >= engine.speedLimit);
+  }
   for (const track of TRACKS) {
     $(`owner-${track}`).textContent = engine.playing && engine.owners[track] === 'pattern' ? 'Script' : 'Manual';
     $(`owner-${track}`).classList.toggle('automated', engine.playing && engine.owners[track] === 'pattern');
@@ -194,14 +233,14 @@ function renderLive() {
   $('rate').value = String(engine.rate);
   $('loop').checked = engine.loop;
   $('play').textContent = view === 'scripts' && funscriptOpen ? '▶ Test import' : view === 'experimental' ? '▶ Test pattern' : view === 'sequencer' || (view !== 'scripts' && isSequence(engine.pattern)) ? '▶ Play sequence' : '▶ Play script';
-  $('play').disabled = (view === 'scripts' && funscriptOpen && !funscriptImporter?.preview) || !connected || engine.playing || engine.stopping || !!engine.recording || (view === 'sequencer' && !sequenceStudio?.sequence.duration) || (view !== 'scripts' && otherPlayback() && !engine.pattern.duration);
+  $('play').disabled = engine.knobSetup || (view === 'scripts' && funscriptOpen && !funscriptImporter?.preview) || !connected || engine.playing || engine.stopping || !!engine.recording || (view === 'sequencer' && !sequenceStudio?.sequence.duration) || (view !== 'scripts' && otherPlayback() && !engine.pattern.duration);
   $('stop').disabled = !engine.device || engine.stopping;
   $('release').disabled = !engine.device;
   $('quick-set').disabled = !connected || !engine.playing || engine.stopping;
   $('quick-set').setAttribute('aria-pressed', String(engine.quickSetSpeed !== null && engine.quickSetSlot === 1));
   $('quick-set-2').disabled = $('quick-set').disabled;
   $('quick-set-2').setAttribute('aria-pressed', String(engine.quickSetSpeed !== null && engine.quickSetSlot === 2));
-  $('play-builtin').disabled = !connected || engine.stopping;
+  $('play-builtin').disabled = !connected || engine.stopping || engine.knobSetup;
   $('record').disabled = !connected || engine.stopping;
   $('record').classList.toggle('recording', !!engine.recording);
   $('record').lastChild.textContent = engine.recording ? ' Finish take' : ' Record';
@@ -235,6 +274,7 @@ function renderLive() {
     $(id).title = stack.length && !historyAvailable(stack) ? 'Stop playback and recording to undo or redo a duration or script change.' : '';
   }
   if (performance.now() - renderAt > 200) {
+    if (view === 'diagnostics') renderHistory();
     $('device-state').textContent = JSON.stringify({ connection: connected ? engine.device?.kind : 'unknown', lastConfirmedState: engine.confirmed, requested: engine.desired, ownership: engine.owners }, null, 2);
     $('state-age').textContent = lastStateAt ? `Last confirmed state: ${Math.round((Date.now() - lastStateAt) / 1000)} seconds ago. ${connected ? '' : 'State may no longer be valid.'}` : 'No confirmed state yet.';
     renderAt = performance.now();
@@ -267,10 +307,26 @@ function pathFor(track, points, width = GRAPH.right - GRAPH.left, xStart = GRAPH
   }
   return d + ` H ${xStart + width}`;
 }
+let pacedKey;
+function renderPacing(curve, offset) {
+  const target = $('timeline').querySelector('#paced-curve');
+  if (!target) return;
+  const interval = engine.queue.interval;
+  const enabled = $('show-pacing').checked;
+  const key = [enabled, offset, interval, engine.rate, engine.speedLimit].join('/');
+  if (curve === renderedOffsetCurve && key === pacedKey) return;
+  pacedKey = key;
+  $('pace-summary').textContent = enabled ? `· ${interval} ms · max ${engine.speedLimit}%` : '';
+  target.setAttribute('d', enabled ? pacedPath(pattern, visibleTime(), {
+    interval, offset, rate: engine.rate, limit: engine.speedLimit
+  }, graphX, graphY) : '');
+}
+bind('show-pacing','change',renderOffsetCurve);
 function renderOffsetCurve() {
   const curve = $('timeline').querySelector('#offset-curve');
   if (!curve) return;
   const offset = otherPlayback() ? 0 : engine.levelOffset;
+  renderPacing(curve, offset);
   // Engine notifications also cover mapped inputs and playback-source changes.
   // Keep the existing editor nodes intact and skip unchanged playback ticks.
   if (curve === renderedOffsetCurve && offset === renderedOffsetLevel) return;
@@ -310,6 +366,7 @@ function renderTimeline(refreshInspector = true) {
   curveLayer.append(svg('path', { d: `${speedPath} L ${GRAPH.right} ${graphY(0)} L ${left} ${graphY(0)} Z`, fill: 'var(--curve-fill)', 'pointer-events': 'none' }));
   curveLayer.append(svg('path', { d: speedPath, fill: 'none', stroke: 'var(--muted)', 'stroke-dasharray': '5 4', 'stroke-width': 2, 'pointer-events': 'none' }));
   curveLayer.append(svg('path', { id: 'offset-curve', fill: 'none', stroke: 'var(--accent)', 'stroke-width': 2.5, 'pointer-events': 'none' }));
+  curveLayer.append(svg('path', { id: 'paced-curve', fill: 'none', stroke: '#92c9ef', 'stroke-width': 2, 'pointer-events': 'none' }));
   // Only the active anchor's handles are shown, keeping dense curves readable.
   const speedPoints = pattern.tracks.speed;
   if (inspectorKind === 'point' && selectedTrack === 'speed' && pattern.interpolation === 'bezier' && speedPoints[selectedIndex]) {
@@ -664,19 +721,23 @@ bind('new-pattern', 'click', () => {
   replacePattern(next);
 });
 
-function persistLibrary(next) {
+async function persistLibrary(next) {
+  const base = library, openId = pattern.id;
   if (!libraryHealthy) throw Error('Saved library could not be read. Export its raw backup and reset it from the library screen first.');
-  try { library = writeLibrary(next); } catch (error) { if (error.name === 'QuotaExceededError') throw Error('The local script library is full. Existing scripts and settings are unchanged. Export the converted script or remove older copies before saving.'); throw error; } renderLibrary();
+  try { library = await lockLibrary(() => writeLibrary(mergeLibrary(base, next, readLibrary(), openId))); } catch (error) { if (error.name === 'QuotaExceededError') throw Error('The local script library is full. Existing scripts and settings are unchanged. Export the converted script or remove older copies before saving.'); throw error; } renderLibrary();
 }
 function download(name, data) {
   const blob = new Blob([typeof data === 'string' ? data : JSON.stringify(data, null, 2)], { type: 'application/json' });
   const url = URL.createObjectURL(blob), a = document.createElement('a'); a.href = url; a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
-bind('save-pattern', 'click', () => {
+bind('save-pattern', 'click', async () => {
   canEdit(); const next = validatePattern({ ...pattern, name: $('pattern-name').value });
   const list = clone(library), index = list.findIndex(p => p.id === next.id);
   if (index >= 0) list[index] = next; else list.push(next);
-  persistLibrary(list); pattern = next; dirty = false; renderTimeline(); toast('Script saved on this computer.');
+  const original = JSON.stringify(pattern);
+  await persistLibrary(list);
+  if (original !== JSON.stringify(pattern) || $('pattern-name').value.trim() !== next.name) return;
+  pattern = next; dirty = false; renderTimeline(); toast('Script saved on this computer.');
 });
 function renderLibrary() {
   $('library-count').textContent = library.length;
@@ -717,11 +778,11 @@ function renderLibrary() {
       const cancel = document.createElement('button'); cancel.type = 'button'; cancel.className = 'secondary'; cancel.textContent = 'Cancel';
       const error = document.createElement('p'); error.className = 'danger-text'; error.setAttribute('role', 'alert');
       cancel.onclick = () => { form.remove(); row.hidden = false; rename.focus(); };
-      form.onsubmit = event => {
+      form.onsubmit = async event => {
         event.preventDefault();
         try {
           const renamed = validatePattern({ ...saved, name: input.value });
-          persistLibrary(library.map(item => item.id === saved.id ? renamed : item));
+          await persistLibrary(library.map(item => item.id === saved.id ? renamed : item));
           if (pattern.id === saved.id && pattern.name === saved.name) {
             pattern = { ...pattern, name: renamed.name };
             if ($('pattern-name').value === saved.name) $('pattern-name').value = renamed.name;
@@ -732,7 +793,7 @@ function renderLibrary() {
       };
       actions.append(save, cancel); form.append(label, actions, error); card.append(form); input.focus(); input.select();
     };
-    const del = document.createElement('button'); del.className = 'text-button danger-text'; del.textContent = 'Delete'; del.onclick = () => { if (confirm(`Delete “${saved.name}” from this browser?`)) { try { persistLibrary(library.filter(p => p.id !== saved.id)); } catch (e) { toast(e.message, true); } } };
+    const del = document.createElement('button'); del.className = 'text-button danger-text'; del.textContent = 'Delete'; del.onclick = async () => { if (confirm(`Delete “${saved.name}” from this browser?`)) { try { await persistLibrary(library.filter(p => p.id !== saved.id)); } catch (e) { toast(e.message, true); } } };
     row.append(open, rename, exp, del); card.append(h, p, preview, row); container.append(card);
   }
 }
@@ -744,7 +805,7 @@ bind('file-import', 'change', async () => {
   const text = (await file.text()).replace(/^\uFEFF/, '');
   if (Array.isArray(JSON.parse(text)?.actions)) { canImport(); setView('scripts'); setFunscriptOpen(true); await funscriptImporter.loadText(text, file.name); return; }
   const imported = parseLibrary(text).map(p => ({ ...p, id: uid() }));
-  persistLibrary([...library, ...imported]); toast(`Imported ${imported.length} script(s). Playback is unchanged.`);
+  await persistLibrary([...library, ...imported]); toast(`Imported ${imported.length} script(s). Playback is unchanged.`);
 });
 
 function toggleRecord() {
@@ -825,7 +886,8 @@ bind('open-take', 'click', () => { if (engine.recorded && replacePattern(engine.
 bind('loop', 'change', () => { engine.loop = $('loop').checked; });
 bind('rate', 'change', () => { engine.rate = Number($('rate').value); });
 for (let i = 0; i < 30; i++) $('builtin-select').append(new Option(`Device script ${String(i + 1).padStart(2, '0')}`, i));
-bind('play-builtin', 'click', () => engine.playBuiltin(Number($('builtin-select').value)));
+bind('play-builtin', 'click', () => engine.playBuiltin(Number($('builtin-select').value),
+  limit => confirm(`This built-in script can exceed your ${limit}% speed limit. Play it anyway?`)));
 
 function openConnection() {
   $('quick-connect').scrollIntoView({ behavior: 'smooth', block: 'center' });
@@ -888,12 +950,15 @@ bind('connection-form', 'submit', async event => {
   const device = live ? new LocalDevice(code, localSession, { onMetric: metric => { lastLatency = metric.elapsed; metrics.push({ ...metric, at: new Date().toISOString() }); if (metrics.length > 500) metrics.shift(); } }) : new SimulatedDevice();
   try {
     await engine.attach(device);
-    let remembered = true;
-    if (live) {
+    const requested = $('remember-token').checked;
+    let remembered = savedConnectionCodes.includes(code);
+    if (live && requested) {
+      remembered = true;
       try { savedConnectionCodes = rememberConnectionCode(code); renderConnectionCodes(code); }
       catch { remembered = false; }
     }
-    $('device-token').value = ''; $('token-help').hidden = true; toast(live ? remembered ? 'Live device connected. Code remembered on this computer.' : 'Live device connected, but the code could not be saved in this browser.' : 'Simulator connected.'); log(live ? `Using the local device gateway. Connection code ${remembered ? 'remembered locally' : 'could not be saved locally'}.` : 'Using the simulator.');
+    $('remember-token').checked = false;
+    $('device-token').value = ''; $('token-help').hidden = true; toast(live ? remembered ? 'Live device connected. Code remembered on this computer.' : !requested ? 'Live device connected for this session.' : 'Live device connected, but the code could not be saved in this browser.' : 'Simulator connected.'); log(live ? `Using the local device gateway. Connection code ${remembered ? 'remembered locally' : 'kept in memory only'}.` : 'Using the simulator.');
   } catch (error) { $('connection-error').textContent = error.message; }
   finally { $('submit-connection').disabled = false; $('submit-connection').textContent = 'Connect'; $('device-mode').disabled = false; $('reconnect').disabled = false; $('device-token').disabled = false; $('saved-connection-codes').disabled = !savedConnectionCodes.length; $('forget-connection-code').disabled = $('saved-connection-codes').value === ''; }
 });
@@ -930,11 +995,15 @@ function saveMappings(mappings) {
 function mappingOptions() {
   const { action, type, index } = mappingSelection, m = settings.mappings[index];
   const speed = !!ANALOG_ACTIONS[action], axis = type === 'gamepad' && (!m || m.control.startsWith('axis:'));
-  for (const el of document.querySelectorAll('[data-map-option]')) el.hidden = !({ valve: ['plus', 'minus'].includes(action), speed, axis, step: Object.hasOwn(STEP_ACTIONS, action), analog: speed && type !== 'keyboard' || axis }[el.dataset.mapOption]);
+  const knob = action === 'speed' && type === 'midi';
+  const relative = knob && $('knob-mode').value === 'relative';
+  for (const el of document.querySelectorAll('[data-map-option]')) el.hidden = !({ knob, relative, valve: ['plus', 'minus'].includes(action), speed, axis, step: Object.hasOwn(STEP_ACTIONS, action), analog: !relative && speed && type !== 'keyboard' || axis }[el.dataset.mapOption]);
   const bounds = ANALOG_ACTIONS[action] || ANALOG_ACTIONS.speed, offset = action === 'levelOffset';
   for (const [id, label] of [['mapping-min', offset ? 'Min offset (pp)' : 'Min speed (%)'], ['mapping-max', offset ? 'Max offset (pp)' : 'Max speed (%)']]) { const input = $(id); input.min = bounds.min; input.max = bounds.max; input.closest('label').firstChild.textContent = label; input.dataset.tooltip = offset ? 'Playback-only offset in percentage points, from −50 to +50. A centered axis gives 0 with the default range; stopped sections stay stopped.' : 'Motor speed range produced by this analog binding.'; }
   $('mapping-selection').textContent = `${ACTIONS[action]} · ${type.toUpperCase()}${m ? ' · ' + m.label : ' · New binding'}`;
   $('mapping-type').value = type; $('mapping-action').value = action;
+  $('test-knob').hidden = !relative;
+  $('calibrate').hidden = !m || !speed || relative || !!m.encoder;
   $('save-mapping-options').hidden = !m;
 }
 function chooseMapping(action, type, index = null, learn = false) {
@@ -942,6 +1011,8 @@ function chooseMapping(action, type, index = null, learn = false) {
   mappingSelection = { action, type, index }; relearnIndex = index;
   const m = settings.mappings[index];
   $('mapping-mode').value = m?.mode || 'toggle'; $('mapping-min').value = m?.min ?? (ANALOG_ACTIONS[action]?.min ?? 0); $('mapping-max').value = m?.max ?? (ANALOG_ACTIONS[action]?.max ?? 100);
+  $('knob-mode').value = m?.encoder ? 'relative' : 'absolute';
+  $('knob-step').value = m?.encoder ? m.step : 2;
   $('mapping-step').value = m ? (bindingStep(m) ?? 5) : (STEP_ACTIONS[action] ?? 5);
   $('mapping-deadzone').value = m?.deadzone ?? .08; $('mapping-invert').checked = m?.invert ?? false;
   setScopeOptions(m); mappingOptions(); renderMappings(); if (learn) { try { startLearn(); } catch (error) { toast(error.message, true); } }
@@ -983,7 +1054,7 @@ function renderMappings() {
         }
         item.append(options, clear); group.append(item);
       });
-      const add = document.createElement('button'); add.className = 'text-button'; add.textContent = '+'; add.setAttribute('aria-label', `Add ${type} binding for ${label}`); add.disabled = type === 'keyboard' && !!ANALOG_ACTIONS[action]; add.dataset.tooltip = add.disabled ? `${label} needs an analog MIDI or gamepad control.` : `Learn another ${type} input for ${label}.`; add.onclick = () => chooseMapping(action, type, null, true); group.append(add); cell.append(group); row.append(cell);
+      const add = document.createElement('button'); add.className = 'text-button'; add.textContent = '+'; add.setAttribute('aria-label', `Add ${type} binding for ${label}`); add.disabled = type === 'keyboard' && !!ANALOG_ACTIONS[action]; add.dataset.tooltip = add.disabled ? `${label} needs an analog MIDI or gamepad control.` : `Learn another ${type} input for ${label}.`; add.onclick = () => chooseMapping(action, type, null, !(type === 'midi' && action === 'speed')); group.append(add); cell.append(group); row.append(cell);
     }
     body.append(row);
   }
@@ -1000,10 +1071,17 @@ function readMappingOptions() {
   if (tabs !== 'all' && !tabs.length) throw Error('Choose at least one active tab.');
   const step = Object.hasOwn(STEP_ACTIONS, action) ? $('mapping-step').valueAsNumber : undefined;
   if (Object.hasOwn(STEP_ACTIONS, action) && !validStep(step)) throw Error('Choose a whole step from −100 to +100, excluding zero.');
-  return { ...(step !== undefined ? { step } : {}), tabs, action, min, max, deadzone, mode: HOLD_ACTIONS[action] ? 'hold' : ['plus', 'minus'].includes(action) ? $('mapping-mode').value : 'toggle', invert: !$('mapping-invert').closest('label').hidden && $('mapping-invert').checked };
+  const relative = action === 'speed' && type === 'midi' && $('knob-mode').value === 'relative';
+  const size = $('knob-step').valueAsNumber;
+  if (relative && (!validStep(size) || size < 1 || !Number.isInteger(min) || !Number.isInteger(max) || max <= min)) throw Error('Choose a positive whole step and a whole speed range with a higher maximum.');
+  return { encoder: relative ? m?.encoder || {} : undefined, ...(relative ? { step: size } : {}), ...(step !== undefined ? { step } : {}), tabs, action, min, max, deadzone, mode: HOLD_ACTIONS[action] ? 'hold' : ['plus', 'minus'].includes(action) ? $('mapping-mode').value : 'toggle', invert: !$('mapping-invert').closest('label').hidden && $('mapping-invert').checked };
 }
 function setLearningControls(active) {
   inputs.releaseHeld(); inputs.suspended = active;
+  $('test-knob').disabled = active;
+  $('calibrate').disabled = active;
+  $('finish-calibration').hidden = !inputs.learning?.calibrate;
+  engine.knobSetup = active && !!(inputs.learning?.calibrate || inputs.learning?.encoder || pendingMapping?.encoder);
   $('learn').disabled = active; $('save-mapping-options').disabled = active;
   for (const control of document.querySelectorAll('[data-map-option] input, [data-map-option] select, #mapping-tabs input, .binding-step input')) control.disabled = active || !!control.closest('[data-retained-global]');
 }
@@ -1012,8 +1090,10 @@ function startLearn() {
   const { type, action } = mappingSelection;
   if (type === 'midi' && !inputs.midi) throw Error('Enable MIDI access before learning.');
   if (type === 'keyboard' && !!ANALOG_ACTIONS[action]) throw Error('This action requires an analog MIDI or gamepad control.');
-  inputs.learn(type, readMappingOptions()); pendingMapping = null; setLearningControls(true);
-  $('learn-status').textContent = `Listening for ${type} input… Escape cancels.`; $('learn-status').classList.add('active'); $('cancel-learn').hidden = false;
+  const options = readMappingOptions();
+  if (options.encoder) { requireIdle(); options.encoder = {}; }
+  inputs.learn(type, options); pendingMapping = null; setLearningControls(true);
+  $('learn-status').textContent = options.encoder ? 'Turn the knob clockwise slowly, two clicks. Escape cancels.' : `Listening for ${type} input… Escape cancels.`; $('learn-status').classList.add('active'); $('cancel-learn').hidden = false;
 }
 function capturedMapping(mapping) {
   pendingMapping = mapping;
@@ -1043,10 +1123,40 @@ function finishLearningUI(reason) {
   pendingMapping = null; pendingOptions = false; relearnIndex = null; setLearningControls(false); $('mapping-conflict').hidden = true;
   $('learn-status').textContent = message; $('learn-status').classList.remove('active'); $('cancel-learn').hidden = true;
 }
+bind('calibrate', 'click', () => {
+  requireIdle();
+  const mapping = settings.mappings[mappingSelection.index];
+  inputs.learn(mapping.type, { ...mapping, calibrate: true, low: 1, high: 0 });
+  setLearningControls(true);
+  $('cancel-learn').hidden = false;
+  $('learn-status').textContent = 'Move the selected control from minimum to maximum. Motor output is disabled.';
+});
+bind('finish-calibration', 'click', () => {
+  const c = inputs.learning;
+  if (!c?.calibrate || c.high - c.low < .1) throw Error('Move the selected control farther before saving.');
+  const next = [...settings.mappings], index = mappingSelection.index;
+  next[index] = { ...next[index], range: { low: c.low, high: c.high } };
+  saveMappings(next);
+  inputs.cancelLearn(true);
+  $('learn-status').textContent = 'Range saved. Inputs are live again.';
+});
+installKnobPreview({
+  $, bind, inputs, engine, requireIdle,
+  getMapping: () => ({ ...settings.mappings[mappingSelection.index], ...readMappingOptions() }),
+  saveSignals: encoder => {
+    const index = mappingSelection.index;
+    const next = [...settings.mappings];
+    if (!next[index]?.encoder) throw Error('Learn this knob first.');
+    next[index] = { ...next[index], encoder };
+    saveMappings(next);
+  }
+});
+bind('knob-mode', 'change', mappingOptions);
 bind('learn', 'click', startLearn);
 bind('save-mapping-options', 'click', () => {
   const index = mappingSelection.index; if (index === null || inputs.learning || inputs.gate || pendingOptions) return;
   const updated = { ...settings.mappings[index], ...readMappingOptions() };
+  if (!!updated.encoder !== !!settings.mappings[index].encoder) return startLearn();
   pendingOptions = true; relearnIndex = index; capturedMapping(updated);
   if (pendingMapping) { inputs.releaseHeld(); setLearningControls(true); }
 });
@@ -1074,7 +1184,7 @@ function renderLogs() {
     }
   }
 }
-bind('export-diagnostics', 'click', () => download('vacumate-session-report.json', { appName: 'VacuMate', appVersion: APP_VERSION, userAgent: navigator.userAgent, exportedAt: new Date().toISOString(), mode: engine.device?.kind, commandInterval: settings.commandInterval, maxTickGap: engine.maxGap, metrics, visibility, logs, verification: { physicalDevice: 'unverified', valveRelease: 'unverified', operatingSystems: 'not certified' } }));
+bind('export-diagnostics', 'click', () => download('vacumate-session-report.json', { appName: 'VacuMate', appVersion: APP_VERSION, userAgent: navigator.userAgent, exportedAt: new Date().toISOString(), mode: engine.device?.kind, commandInterval: settings.commandInterval, maxTickGap: engine.maxGap, commandHistory: engine.history.entries, metrics, visibility, logs, verification: { physicalDevice: 'unverified', valveRelease: 'unverified', operatingSystems: 'not certified' } }));
 document.addEventListener('visibilitychange', () => {
   visibility.push({ at: new Date().toISOString(), state: document.visibilityState }); if (visibility.length > 200) visibility.shift();
   log(`Page is ${document.visibilityState}. Playback ${engine.playing ? 'remains active while timing permits' : 'is idle'}.`);
@@ -1082,7 +1192,7 @@ document.addEventListener('visibilitychange', () => {
 let timelineResize;
 const graphObserver = new ResizeObserver(() => { clearTimeout(timelineResize); timelineResize = setTimeout(() => { if (view === 'scripts') renderTimeline(false); }, 40); });
 graphObserver.observe($('timeline-container'));
-window.addEventListener('beforeunload', event => { if (dirty || funscriptImporter?.dirty || sequenceStudio?.dirty || experimentalStudio?.dirty || engine.playing || engine.builtin !== null || engine.recording || engine.desired.speed > 0) { event.preventDefault(); event.returnValue = ''; } });
+window.addEventListener('beforeunload', event => { if (dirty || funscriptImporter?.dirty || sequenceStudio?.dirty || experimentalStudio?.dirty || engine.playing || engine.builtin !== null || engine.recording || engine.recorded || engine.desired.speed > 0) { event.preventDefault(); event.returnValue = ''; } });
 
 try { library = readLibrary(); } catch (error) { libraryHealthy = false; log(`Cannot read saved library: ${error.message}`, 'error'); }
 valveEditor = new ValveEditor({ root: $('valve-editor'), inspectorRoot: $('inspector-valve'), getCursor: () => scriptTimeline?.cursor ?? 0, onSelect: () => showInspector('valve'), onModeChange: () => renderTimeline(), onGestureStart: beginEditGesture, onGestureEnd: endEditGesture, onEdit: next => { canEdit(); rememberEdit(); pattern = next; markChanged(); }, onError: error => toast(error.message, true) });
@@ -1099,13 +1209,16 @@ experimentalStudio = new ExperimentalStudio({ root: $('experimental-studio'), en
   onError: error => toast(error.message, true), download,
   onImportFunscript: () => { canImport(); setView('scripts'); setFunscriptOpen(true); funscriptImporter.el('file').click(); },
   onTest: next => { if (engine.playing || engine.recording || engine.stopping) throw Error('Stop playback and recording before starting a new test.'); engine.load(next); engine.start(); },
-  onSave: next => { if (!libraryHealthy) throw Error('Recover the script library before saving.'); next.id = uid(); const valid = validatePattern(next); writeLibrary([...library, valid]); library.push(valid); renderLibrary(); sequenceStudio.render(); toast('Experimental script saved to library.'); },
+  onSave: async next => { if (!libraryHealthy) throw Error('Recover the script library before saving.'); next.id = uid(); const valid = validatePattern(next); await persistLibrary([...library, valid]); sequenceStudio.render(); toast('Experimental script saved to library.'); },
 });
 if (panelLayout) installExperimentalPanels(panelLayout, $('experimental-studio'));
 }
-funscriptImporter = new FunscriptImporter({ root: $('funscript-importer'), engine, onError: error => toast(error.message, true), download, guard: canImport, onClose: () => setFunscriptOpen(false), scriptSlot: $('script-media-slot'), scriptPanel: $('script-media-panel'), onVideoChange: () => markChanged(), onSave: next => {
+funscriptImporter = new FunscriptImporter({ root: $('funscript-importer'), engine, onError: error => toast(error.message, true), download, guard: canImport, onClose: () => setFunscriptOpen(false), scriptSlot: $('script-media-slot'), scriptPanel: $('script-media-panel'), onVideoChange: () => markChanged(), onSave: async next => {
   canEdit(true); if (dirty && !confirm('Open the converted copy in place of the unsaved editor draft? Existing library scripts stay unchanged.')) return false;
-  persistLibrary([...library, next]); replacePattern(next, false); setView('scripts'); setLibraryOpen(false); sequenceStudio.render(); toast('Imported a new editable script. Earlier copies and their hand edits are unchanged.'); return true;
+  const original = JSON.stringify(pattern);
+  await persistLibrary([...library, next]);
+  if (original !== JSON.stringify(pattern)) { toast('Saved the import in your library. New editor changes were preserved.'); return true; }
+  replacePattern(next, false); setView('scripts'); setLibraryOpen(false); sequenceStudio.render(); toast('Imported a new editable script. Earlier copies and their hand edits are unchanged.'); return true;
 } });
 openExperimental();
 panelLayout = new PanelLayout({ toolbar: $('panel-layout-toolbar'), onError: error => toast(error.message, true) });
@@ -1113,6 +1226,11 @@ installWorkspacePanels(panelLayout, $);
 installGeneratorPreferences($('generator-fields'), { onError: error => toast(error.message, true), onRestore: () => { renderGeneratorMode(); renderVariance(); renderExtraValves(); $('gen-smoothness-value').value = `${$('gen-smoothness').value}%`; const preset = GENERATOR_PRESETS[$('gen-profile').value]; $('gen-preset-description').textContent = preset?.description || 'Custom generator settings.'; } });
 installExperimentalPanels(panelLayout, $('experimental-studio'));
 loadPlayback(); $('pattern-name').value = pattern.name; $('interpolation').value = pattern.interpolation; renderTimeline(); renderLibrary(); renderMappings(); setView(location.hash.slice(1) || 'live');
+installRecovery({
+  getDraft: () => dirty && JSON.stringify(pattern) !== pristineDraft ? pattern : null,
+  open: next => { if (replacePattern(next)) setView('scripts'); },
+  onError: error => toast(error.message, true)
+});
 const localSession = new LocalSession({ onDisconnect: error => { if (engine.device?.kind === 'live') engine.connectionLost(error); } });
 window.addEventListener('pagehide', () => localSession.close());
 window.addEventListener('pageshow', () => { localSession.leaving = false; void localSession.open().catch(error => engine.onLog(error.message, 'error')); });

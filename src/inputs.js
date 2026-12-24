@@ -49,6 +49,23 @@ export function midiMessage(data) {
   return null;
 }
 
+function inputPosition(mapping, value) {
+  return mapping.type === 'gamepad' && mapping.control.startsWith('axis:')
+    ? (normalizeAxis(value, mapping.deadzone) + 1) / 2 : value;
+}
+
+export function knobDirection(encoder, raw) {
+  if (raw === encoder.up || encoder.fastUp?.includes(raw)) return 1;
+  if (raw === encoder.down || encoder.fastDown?.includes(raw)) return -1;
+  return 0;
+}
+
+export function knobSpeed(mapping, current, direction) {
+  if (!direction || !Number.isFinite(current) || (direction < 0 && current <= mapping.min)) return null;
+  const next = current ? current + direction * mapping.step : mapping.min || mapping.step;
+  return clamp(next, mapping.min, mapping.max);
+}
+
 export class InputManager {
   constructor({ mappings = [], onAction, onLearn, onStatus, onLearningEnd = () => {}, getValue, onPickup = () => {} }) {
     this.getValue = getValue; this.onPickup = onPickup; this.context = 'live'; this.pickup = new Map(); this.physical = new Map(); this.blocked = new Set();
@@ -89,7 +106,7 @@ export class InputManager {
     this.onPickup?.();
   }
   pickupStatus() {
-    return this.mappings.filter(m => this.active(m) && ANALOG_ACTIONS[m.action] && !this.pickup?.get(m)?.ready)
+    return this.mappings.filter(m => this.active(m) && !m.encoder && ANALOG_ACTIONS[m.action] && !this.pickup?.get(m)?.ready)
       .map(m => `${ACTIONS[m.action]}: ${this.getValue?.(m.action) ?? '—'}`);
   }
   learn(type, options) {
@@ -172,7 +189,7 @@ export class InputManager {
       this.receive({ type: 'gamepad', device: pad.id, control, value, analog, label: `${pad.id} · ${description}` });
       this.padValues.set(key, value); return;
     }
-    if (this.learning?.type === 'gamepad') {
+    if (this.learning?.type === 'gamepad' && !this.learning.calibrate) {
       const base = control.startsWith('axis') ? this.baselines?.get(`${pad.index}:${control.split(':')[1]}`) ?? 0 : 0;
       if (Math.abs(value - base) < 0.35) return;
     } else if (previous === undefined) { this.padValues.set(key, value); this.stateMaps(); this.physical.set(`gamepad:${pad.id}:${control}`, { value }); for (const m of this.mappings) if (sameInput(m, { type: 'gamepad', device: pad.id, control }) && !ANALOG_ACTIONS[m.action] && this.isDown(m, value)) this.blocked.add(m); return; }
@@ -185,8 +202,27 @@ export class InputManager {
     this.physical.set(source, event);
     for (const m of this.mappings) if (sameInput(m, event) && !ANALOG_ACTIONS[m.action] && !this.isDown(m, event.value)) this.blocked.delete(m);
 
+    if (this.previewInput) { this.previewInput(event); return; }
     if (this.gate) { this.consumeGesture(event); return; }
     if (this.learning) {
+      if (this.learning.calibrate) {
+        const c = this.learning;
+        if (!sameInput(c, event)) return;
+        const value = inputPosition(c, event.value);
+        c.low = Math.min(c.low, value);
+        c.high = Math.max(c.high, value);
+        this.onStatus('guide', `Measured ${Math.round(c.low * 100)}–${Math.round(c.high * 100)}%. Move through the full range, then save.`);
+        return;
+      }
+      if (this.learning.encoder) {
+        const mapping = learnTurn(this.learning, event, this.onStatus);
+        if (!mapping) return;
+        this.learning = null;
+        this.gate = { ...event, ended: false, resolved: false };
+        this.consumeGesture(event);
+        this.onLearn(mapping);
+        return;
+      }
       if (event.type !== this.learning.type || (event.value === 0 && !event.control.startsWith('axis:'))) return;
       const learning = this.learning;
       if (ANALOG_ACTIONS[learning.action] && !event.analog) { this.onStatus('error', learning.action === 'levelOffset' ? 'Use an analog MIDI control or gamepad axis/trigger for Level offset.' : 'Use an analog control for motor speed, or choose Speed +5% / −5%.'); return; }
@@ -196,8 +232,15 @@ export class InputManager {
     if (this.suspended) return;
     for (const [index, m] of this.mappings.entries()) {
       if (m.type !== event.type || m.control !== event.control || m.device !== event.device || !ACTIONS[m.action] || !this.active(m)) continue;
-      let value = event.value;
-      if (m.type === 'gamepad' && m.control.startsWith('axis:')) value = (normalizeAxis(value, m.deadzone) + 1) / 2;
+      if (m.action === 'speed' && this.speedBlocked?.()) continue;
+      if (m.encoder) {
+        const raw = Math.round(event.value * 127);
+        const next = knobSpeed(m, this.getValue('speed'), knobDirection(m.encoder, raw));
+        if (next !== null) this.onAction('speed', next);
+        continue;
+      }
+      let value = inputPosition(m, event.value);
+      if (m.range) value = clamp((value - m.range.low) / (m.range.high - m.range.low), 0, 1);
       if (m.invert) value = 1 - value;
       if (ANALOG_ACTIONS[m.action]) {
         const bounds = ANALOG_ACTIONS[m.action];
@@ -206,6 +249,14 @@ export class InputManager {
           const target = this.getValue(m.action), state = this.pickup.get(m) || { ready: false };
           const tolerance = Math.max(.6, Math.abs(m.max - m.min) / 127);
           if (!Number.isFinite(target)) continue;
+          // Reaching the low end after Stop arms the fader without starting the motor.
+          if (m.action === 'speed' && target === 0 && !state.ready) {
+            if (value <= .005) {
+              this.pickup.set(m, { ready: true });
+              this.onPickup?.();
+            }
+            continue;
+          }
           if (!state.ready) state.ready = Math.abs(mapped - target) <= tolerance || (state.previous !== undefined && (state.previous - target) * (mapped - target) <= 0);
           state.previous = mapped; this.pickup.set(m, state); this.onPickup?.();
           if (!state.ready) continue;
@@ -227,5 +278,26 @@ export class InputManager {
         else this.onAction(m.action);
       }
     }
+  }
+}
+
+// Repeated values in each direction distinguish relative CC pulses from positions.
+export function learnTurn(options, event, status) {
+  if (event.type !== 'midi' || !event.control.startsWith('cc:')) return;
+  const state = options.encoder;
+  const raw = Math.round(event.value * 127);
+  if (!state.control) Object.assign(state, { device: event.device, control: event.control, up: raw, count: 1 });
+  else if (state.device !== event.device || state.control !== event.control ||
+           (state.count === 1 && raw !== state.up) || (state.count === 3 && raw !== state.down)) {
+    options.encoder = {};
+    status('guide', 'Unclear signal. Try again with two slow clockwise clicks on one knob.');
+  } else if (state.count === 1) {
+    state.count = 2;
+    status('guide', 'Now turn the same knob counterclockwise two clicks.');
+  } else if (state.count === 2) {
+    if (raw !== state.up) { state.down = raw; state.count = 3; }
+  } else {
+    return { ...options, control: event.control, device: event.device, label: event.label,
+      encoder: { up: state.up, down: state.down } };
   }
 }

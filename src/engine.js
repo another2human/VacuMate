@@ -1,6 +1,7 @@
 import { commandPlan, isExperimental } from './experimental.js';
 import { TRACKS, clamp, clone, recordPoint, uid, validatePattern } from './patterns.js';
 import { isSequence, validatePlayable, playableValueAt } from './sequences.js';
+import { CommandHistory } from './command-history.js';
 import { CommandQueue } from './queue.js';
 
 export const offsetSpeed = (base, offset) => base === 0 ? 0 : clamp(base + offset, 0, 100);
@@ -9,6 +10,9 @@ export const compatibleLiveEdit = (current, next) => !!current && current.id ===
 export class PlaybackEngine {
   constructor({ onChange = () => {}, onLog = () => {}, now = () => performance.now(), interval = 500 } = {}) {
     this.onChange = onChange; this.onLog = onLog; this.now = now;
+    this.speedLimit = 100;
+    this.sessionMinutes = 0;
+    this.deadline = null;
     this.device = null; this.connected = false; this.confirmed = null;
     this.desired = { speed: 0, plus: false, minus: false };
     this.owners = { speed: 'manual', plus: 'manual', minus: 'manual' };
@@ -19,6 +23,7 @@ export class PlaybackEngine {
     this.controlRevision = { speed: 0, plus: 0, minus: 0 };
     this.valveRequests = { plus: new Map(), minus: new Map() };
     this.commandMetrics = []; this.lastCommandLatency = 0; this.timingPlan = null;
+    this.history = new CommandHistory();
     this.queue = new CommandQueue({ interval, onError: error => this.connectionLost(error) });
   }
   notify() { this.onChange(this); }
@@ -33,9 +38,15 @@ export class PlaybackEngine {
     if (request && this.valveRequests[track].delete(request)) this.notify();
   }
   pendingValve(track) { return [...this.valveRequests[track].values()].at(-1) ?? null; }
+  armTimer() {
+    if (this.sessionMinutes && this.deadline === null) this.deadline = this.now() + this.sessionMinutes * 60000;
+  }
   async attach(device) {
+    if (this.knobSetup) throw Error('Finish controller setup first.');
     if (this.playing || this.stopping || this.queue.busy || this.queue.pending.length || this.recording) throw Error('Stop playback and wait for pending commands before changing connections.');
     this.transport?.stopped();
+    this.deadline = null;
+    this.history.clear();
     this.queue.halt(); this.connected = false; this.generation++; this.clearValveRequests(); this.notify();
     const old = this.device; if (old && old !== device) old.forget(); this.device = device;
     try {
@@ -52,6 +63,7 @@ export class PlaybackEngine {
     this.notify();
   }
   connectionLost(error) {
+    this.deadline = null;
     this.transport?.stopped();
     this.valveHolds.clear(); this.valveHold = null; this.quickSetSpeed = null; this.quickSetSlot = null; this.speedBlend = null;
     this.clearValveRequests();
@@ -173,6 +185,7 @@ export class PlaybackEngine {
     this.notify();
   }
   start(at = 0) {
+    if (this.knobSetup) throw Error('Finish knob setup first.');
     if (this.transport?.starting) throw Error('Wait for linked media or press Stop first.');
     if (this.recording) throw Error('Finish recording before restarting playback.');
     if (!this.connected) throw Error('Connect before pressing Play.');
@@ -190,6 +203,11 @@ export class PlaybackEngine {
     this.onLog('Pattern started.'); this.notify();
   }
   tick(time = this.now()) {
+    if (this.deadline !== null && time >= this.deadline) {
+      this.onLog('Session timer expired. Requesting Stop.');
+      void this.stop(false);
+      return;
+    }
     if (this.recording && time - this.recording.start >= 3_600_000) this.finishRecording();
     if (!this.playing || this.lastTick === null) return;
     if (isExperimental(this.pattern) && this.timingSettings !== `${this.rate}/${this.loop}/${this.queue.interval}`) {
@@ -224,11 +242,17 @@ export class PlaybackEngine {
     if (this.quickSetSpeed !== null) return;
     for (const track of TRACKS) if (this.owners[track] === 'pattern') this.setValue(track, track === 'speed' ? this.automatedSpeed() : playableValueAt(this.pattern, track, this.position, this.sequenceBaseline), false);
   }
+  adjustSpeed(step) {
+    if (!this.connected || this.stopping || this.knobSetup || !Number.isInteger(step)) return;
+    const next = clamp(this.desired.speed + step, 0, this.speedLimit);
+    if (next !== this.desired.speed) this.setValue('speed', next);
+  }
   setValue(track, value, manual = true) {
+    if (this.knobSetup && track === 'speed') return;
     if (!TRACKS.includes(track)) throw Error('Unknown control.');
     if (!this.connected || this.stopping) return;
     if (!manual && this.playing && this.transport?.suspended && this.quickSetSpeed === null) return;
-    value = track === 'speed' ? Math.round(clamp(Number(value), 0, 100)) : !!value;
+    value = track === 'speed' ? Math.round(clamp(Number(value), 0, this.speedLimit)) : !!value;
     if (track === 'speed' && !Number.isFinite(value)) return;
     if (manual) {
       if (this.transport?.starting) this.transport.stopped();
@@ -239,6 +263,7 @@ export class PlaybackEngine {
       this.owners[track] = 'manual';
       if (track === 'speed' && this.builtin !== null) { this.builtin = null; this.onLog('Manual speed replaces the built-in script with constant-speed mode.'); }
     }
+    if (track === 'speed' && (value > 0 || this.playing)) this.armTimer();
     this.recordRequest(track, value);
     this.desired[track] = value;
     if (this.lastSent[track] !== value) {
@@ -248,6 +273,10 @@ export class PlaybackEngine {
       const revision = this.controlRevision[track];
       const intended = this.now(), position = this.position, budget = (this.timingPlan?.tolerance || 1000) + (intended - (this.startedAt ?? -Infinity) < this.queue.interval * 3 ? this.queue.interval * 2 : 0);
       const key = timed && track !== 'speed' ? `${track}:${intended}:${value}` : track;
+      const automated = this.playing && this.owners[track] === 'pattern';
+      const source = automated ? (isSequence(this.pattern) ? 'Sequence' : isExperimental(this.pattern) ? 'Experiment' : 'Script')
+        : track === 'speed' && this.quickSetSpeed !== null ? 'Quick set' : 'Manual';
+      const request = this.history.request(track, value, source, automated ? position : null, intended);
       const valveRequest = this.beginValveRequest(track, value);
       void this.queue.enqueue(key, async () => {
         if (generation !== this.generation) return { skipped: true };
@@ -255,13 +284,16 @@ export class PlaybackEngine {
         if (timed && (!this.playing || this.owners[track] !== 'pattern' || this.quickSetSpeed !== null)) return { skipped: true };
         const dispatch = this.now();
         if (timed && dispatch - intended > budget) { this.onLog('Experimental timing interrupted: command dispatch exceeded the accepted budget. Restart after adjusting timing.', 'error'); void this.stop(false); return { skipped: true }; }
+        request.sent(dispatch);
         const wallStart = performance.now();
         const state = track === 'speed' ? await this.device.speed(value) : await this.device.valve(track, value);
         this.lastCommandLatency = performance.now() - wallStart;
         if (timed) { this.commandMetrics.push({ track, value, position, intended, dispatch, response: this.now(), queueDelay: dispatch - intended, roundTrip: this.lastCommandLatency }); if (this.commandMetrics.length > 200) this.commandMetrics.shift(); }
         if (generation === this.generation) this.acceptState(state);
+        request.reply(state, this.lastCommandLatency);
         return state;
-      }).catch(() => {}).finally(() => this.endValveRequest(track, valveRequest));
+      }).then(result => { if (result?.skipped) request.skipped(); }, request.failed)
+        .finally(() => this.endValveRequest(track, valveRequest));
     }
     this.notify();
   }
@@ -333,13 +365,15 @@ export class PlaybackEngine {
     }
     this.notify();
   }
-  async playBuiltin(index) {
+  async playBuiltin(index, approve = () => false) {
+    if (this.speedLimit < 100 && approve(this.speedLimit) !== true) return;
+    if (this.knobSetup) throw Error('Finish knob setup first.');
     this.transport?.stopped();
     if (!this.connected || this.stopping) throw Error('Connect and wait for pending Stop before playing a script.');
     this.valveHolds.clear(); this.valveHold = null; this.quickSetSpeed = null; this.quickSetSlot = null; this.speedBlend = null;
     this.playing = false; this.lastTick = null; this.finishRecording(); this.queue.clear(); this.lastSent = {}; this.generation++;
     this.clearValveRequests();
-    this.owners = { speed: 'manual', plus: 'manual', minus: 'manual' }; this.builtin = index;
+    this.owners = { speed: 'manual', plus: 'manual', minus: 'manual' }; this.builtin = index; this.armTimer();
     try {
       await this.queue.enqueue('script', async () => {
         const state = await this.device.script(index); this.acceptState(state);
@@ -349,6 +383,7 @@ export class PlaybackEngine {
     } catch { /* Queue reports the error and halts playback. */ }
   }
   async stop(release = false, finalValves = {}) {
+    this.deadline = null;
     this.transport?.stopped();
     this.valveHolds.clear(); this.valveHold = null; this.quickSetSpeed = null; this.quickSetSlot = null; this.speedBlend = null;
     if (this.stopping) {

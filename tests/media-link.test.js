@@ -36,3 +36,33 @@ test('native video end loops even though media is already paused',async()=>{cons
 
 test('native video Play cannot advance a latched Quick set clock',async()=>{const {engine,video,media,pattern}=await setup();await media.start(pattern,{start:0,end:30,offset:0});engine.toggleQuickSet(11);await video.play();video.dispatchEvent(new Event('play'));await settle();assert.equal(video.paused,true);assert.equal(engine.quickSetSpeed,11);await engine.stop();media.dispose();});
 test('switching Quick set presets preserves the original linked-video resume state',async()=>{const {engine,video,media,pattern,tick}=await setup();await media.start(pattern,{start:0,end:30,offset:0});video.time=3;tick(50);engine.selectQuickSet(1,11);engine.selectQuickSet(2,25);assert.equal(video.paused,true);assert.equal(engine.position,3000);engine.selectQuickSet(2,25);await settle();assert.equal(video.paused,false);await engine.stop();media.dispose();});
+test('Stop and Release cancel a pending cursor seek', async () => {
+  for (const release of [false,true]) {
+    const { engine, media, pattern, video } = await setup();
+    let finish;
+    media.seek = () => new Promise(resolve => { finish = resolve; });
+    const pending = media.start(pattern,{start:0,end:30,offset:0},4);
+    await engine.stop(release);
+    finish(); await pending;
+    assert.equal(engine.playing,false);
+    assert.equal(video.paused,true);
+    assert.equal(engine.desired.speed,0);
+    media.dispose();
+  }
+});
+test('a stale seek cannot start playback after disconnect or interrupt a newer Play', async () => {
+  for (const disconnect of [true,false]) {
+    const { engine, media, pattern, video } = await setup();
+    const settings = {start:0,end:30,offset:0};
+    let finish;
+    media.seek = () => new Promise(resolve => { finish = resolve; });
+    const pending = media.start(pattern,settings,4);
+    if (disconnect) engine.connectionLost(Error('offline'));
+    else { await engine.stop(); await media.start(pattern,settings); }
+    finish(); await pending;
+    assert.equal(engine.playing,!disconnect);
+    assert.equal(video.paused,disconnect);
+    if (!disconnect) await engine.stop();
+    media.dispose();
+  }
+});

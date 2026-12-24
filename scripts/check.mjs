@@ -5,7 +5,7 @@ for (const file of files) {
   const result = spawnSync(process.execPath, ['--check', file], { encoding: 'utf8' });
   if (result.status !== 0) { process.stderr.write(result.stderr); process.exit(1); }
 }
-const html = await readFile('index.html', 'utf8'), app = await readFile('src/app.js', 'utf8');
+const html = await readFile('index.html', 'utf8'), app = (await Promise.all(files.map(file => readFile(file, 'utf8')))).join('\n');
 const ids = [...html.matchAll(/\bid="([^"]+)"/g)].map(m => m[1]);
 if (new Set(ids).size !== ids.length) throw Error('Duplicate HTML IDs.');
 for (const match of app.matchAll(/\$\('([^']+)'\)/g)) {

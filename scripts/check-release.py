@@ -17,6 +17,9 @@ for kind in ['linux-x64', 'windows-x64', 'source']:
     path = DIST / f'VacuMate-{VERSION}-{kind}.zip'
     with zipfile.ZipFile(path) as archive:
         assert archive.testzip() is None
+        assert archive.read(f'{path.stem}/LICENSE') == (ROOT / 'LICENSE').read_bytes()
+        notice = 'docs/THIRD_PARTY_NOTICES.txt' if kind == 'source' else 'THIRD PARTY NOTICES.txt'
+        assert archive.read(f'{path.stem}/{notice}') == (ROOT / 'docs/THIRD_PARTY_NOTICES.txt').read_bytes()
         for name in archive.namelist():
             data = archive.read(name)
             if kind == 'source' and not name.endswith('/'):

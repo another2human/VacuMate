@@ -229,3 +229,49 @@ test('Quick set bindings latch on fresh presses and keep the existing tab scope 
   input.setContext('live');input.receive({...m,value:1});assert.equal(events.length,1);
  }
 });
+test('endless knob learns both directions silently and resumes by one step', () => {
+  const {input, events} = manager([]);
+  input.learning = {...mapping, encoder:{}, step:2, min:0};
+  const turn = raw => input.receive({...mapping, analog:true, value:raw/127});
+  [1,1,127,127].forEach(turn);
+  const learned = events.shift()[1];
+  assert.deepEqual(learned.encoder,{up:1,down:127});
+  clearTimeout(input.captureTimer);
+  input.gate = null;
+  input.mappings = [learned];
+  input.getValue = () => 0;
+  input.speedBlocked = () => true;
+  turn(1);
+  input.speedBlocked = () => false;
+  turn(127); turn(1);
+  learned.min = 12; turn(1);
+  input.getValue = () => 79; turn(1);
+  assert.deepEqual(events,[['speed',2],['speed',12],['speed',80]]);
+});
+test('range calibration observes input without dispatch, then scales to output bounds', () => {
+  const {input,events} = manager([mapping]);
+  input.learning = {...mapping,calibrate:true,low:1,high:0};
+  for (const value of [.2,.8]) input.receive({...mapping,value});
+  assert.equal(events.length,0);
+  const {low,high} = input.learning;
+  input.learning = null;
+  input.mappings = [{...mapping,range:{low,high}}];
+  for (const value of [.2,.5,.8]) input.receive({...mapping,value});
+  assert.deepEqual(events,[['speed',20],['speed',50],['speed',80]]);
+});
+test('after Stop a fader must reach minimum before it can raise speed', () => {
+  for (const type of ['midi','gamepad']) {
+    const m = {...mapping,type};
+    const {input,events} = manager([m]);
+    let speed = 80;
+    input.getValue = () => speed;
+    input.receive({...m,value:1});
+    speed = 0;
+    input.rearm('speed');
+    input.receive({...m,value:.99});
+    input.receive({...m,value:0});
+    assert.equal(events.length,1);
+    input.receive({...m,value:.1});
+    assert.deepEqual(events.at(-1),['speed',26]);
+  }
+});

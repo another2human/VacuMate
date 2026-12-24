@@ -201,3 +201,40 @@ test('Release upgrades a pending Stop and repeated requests wait for both valves
   assert.deepEqual(engine.desired, { speed: 0, plus: true, minus: true });
   assert.match(logs.at(-1), /both valve-open commands acknowledged/);
 });
+
+test('live speed buttons accumulate requested changes, respect limits and leave script valves alone', async () => {
+  const { engine } = await setup();
+  engine.speedLimit = 37;
+  engine.start();
+  const start = engine.desired.speed;
+  engine.adjustSpeed(1);
+  engine.adjustSpeed(5);
+  assert.equal(engine.desired.speed, Math.min(start + 6, 37));
+  assert.deepEqual(engine.owners, { speed:'manual', plus:'pattern', minus:'pattern' });
+  engine.setValue('speed', 36);
+  engine.adjustSpeed(5);
+  assert.equal(engine.desired.speed, 37);
+  engine.adjustSpeed(-1);
+  assert.equal(engine.desired.speed, 36);
+  engine.setValue('speed', 3);
+  engine.adjustSpeed(-5);
+  assert.equal(engine.desired.speed, 0);
+  await engine.stop();
+});
+
+test('speed buttons ignore setup, pending release and disconnection', async () => {
+  const { engine } = await setup();
+  engine.knobSetup = true;
+  engine.adjustSpeed(5);
+  assert.equal(engine.desired.speed, 0);
+  engine.knobSetup = false;
+  engine.adjustSpeed(1);
+  assert.equal(engine.desired.speed, 1);
+  const pending = engine.stop(true);
+  engine.adjustSpeed(5);
+  await pending;
+  assert.equal(engine.desired.speed, 0);
+  engine.connectionLost(Error('offline'));
+  engine.adjustSpeed(5);
+  assert.equal(engine.desired.speed, 0);
+});

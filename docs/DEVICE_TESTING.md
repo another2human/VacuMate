@@ -8,7 +8,7 @@ Start the app in Chrome/Chromium, keep the computer awake, and export anything y
 
 ## Saved connection codes
 
-After a successful live connection, reload the app and confirm its masked code appears in Quick connect. Selecting it must fill the password field without connecting or starting playback. Use Connect explicitly. No Enable live checkbox is required. Repeat a code to verify it moves to the top without duplication. Use × to forget it and verify it stays removed after reload; the current session remains connected. Failed attempts and simulator connections must not add codes. If browser storage is unavailable, connection should still work and report that the code could not be remembered. Confirm library exports and diagnostics omit the saved codes.
+After a successful live connection with Remember selected, reload the app and confirm its masked code appears in Quick connect. Selecting it must fill the password field without connecting or starting playback. Use Connect explicitly. No Enable live checkbox is required. Repeat a code to verify it moves to the top without duplication. Use × to forget it and verify it stays removed after reload; the current session remains connected. Failed attempts and simulator connections must not add codes. If browser storage is unavailable, connection should still work and report that the code could not be remembered. Confirm library exports and diagnostics omit the saved codes.
 
 ## Direct controls and valve semantics
 

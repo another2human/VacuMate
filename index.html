@@ -6,7 +6,7 @@
   <meta name="description" content="VacuMate: local pattern editor and controller for VacuGlide 2.">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Crect width='40' height='40' rx='10' fill='%23d2fa7b'/%3E%3Cpath d='M8 20h6l4-9 5 18 4-9h5' stroke='%2317240a' stroke-width='3' fill='none'/%3E%3C/svg%3E">
   <link rel="stylesheet" href="/styles.css">
-  <script type="module" src="/src/app.js?v=0.22.6"></script>
+  <script type="module" src="/src/app.js?v=0.29.0"></script>
 </head>
 <body>
 <main class="app-shell">
@@ -23,7 +23,7 @@
     <header class="app-header">
       <div class="header-title"><h1 id="page-title">Live control</h1></div>
       <div id="panel-layout-toolbar" class="panel-layout-toolbar" aria-label="Workspace layout"></div>
-      <span id="connection-badge" class="badge">Simulator</span>
+      <span id="limit-status" class="small muted"></span><span id="connection-badge" class="badge">Simulator</span>
 <section id="quick-connect" class="quick-connect" aria-label="Quick connect">
         <form id="connection-form">
           <div class="quick-connect-row">
@@ -31,14 +31,15 @@
             <label><span class="sr-only">Connect to</span><select id="device-mode"><option value="live" selected>VacuGlide 2</option><option value="simulator">Simulator</option></select></label>
             <div id="live-fields" class="quick-connect-live">
               <label class="saved-code-picker"><span class="sr-only">Saved connection codes</span><select id="saved-connection-codes" aria-describedby="token-help"><option value="">No saved codes</option></select></label>
-              <button id="forget-connection-code" type="button" class="text-button" aria-label="Forget selected connection code" title="Forget selected code on this computer" disabled>×</button>
+              <button id="forget-connection-code" type="button" class="text-button" aria-label="Forget selected connection code" title="Forget selected code on this computer" disabled>Forget device</button>
+              <label class="inline-label"><input id="remember-token" type="checkbox" autocomplete="off">Remember</label>
               <label><span class="sr-only">Device token</span><input id="device-token" type="password" autocomplete="off" spellcheck="false" placeholder="Device token" aria-describedby="token-help"></label>
 
             </div>
             <button id="submit-connection" class="primary" type="submit">Connect</button>
             <button id="reconnect" class="secondary" type="button" title="Reconnect the current session device without entering its token again">Reconnect</button>
           </div>
-          <p id="token-help" class="sr-only">Successful connection codes are remembered in this browser on this computer. Choose a saved code to reuse it, or use × to forget it. Connecting only reads state; press Play to start playback.</p>
+          <p id="token-help" class="sr-only">Select Remember to store this code in this browser. Use Forget device to remove the selected code. Connecting only reads state; press Play to start playback.</p>
           <p id="connection-error" class="danger-text" role="alert"></p>
         </form>
       </section>
@@ -48,7 +49,17 @@
     <section id="view-live" class="view live-workspace" role="tabpanel" aria-labelledby="tab-live">
       <div class="workspace-heading"><button id="record" class="record-button" style="margin-left:auto"><span class="record-dot"></span> Record</button></div>
 <div id="take-banner" class="take-banner" hidden><span>Recorded take ready. Open it to edit and save.</span><button id="open-take" class="secondary">Open take</button></div><div class="control-grid">
-          <article class="card speed-card"><div class="card-top"><h3>Motor speed</h3><span id="owner-speed" class="owner">Manual</span></div><div id="speed-gauge" class="speed-gauge"><div class="speed-value"><output id="speed-value">0</output><span>% motor speed</span></div></div><label class="sr-only" for="speed">Motor speed</label><input id="speed" type="range" min="0" max="100" value="0"><div class="range-labels"><span>0%</span><span>50%</span><span>100%</span></div><div class="momentary-valves" role="group" aria-label="Momentary valve controls"><button id="hold-minus-open" data-valve-hold="minus" type="button" class="secondary">Hold − open</button><button id="hold-plus-open" data-valve-hold="plus" type="button" class="secondary">Hold + open</button></div><p class="momentary-help muted">Hold to open one valve. Release to restore its control.</p><div class="card-footer"><span id="confirmed-speed">Confirmed: 0%</span><button class="text-button" data-return="speed">Return to script</button></div></article>
+          <article class="card speed-card"><div class="card-top"><h3>Motor speed</h3><span id="owner-speed" class="owner">Manual</span></div><div id="speed-gauge" class="speed-gauge" role="group" aria-label="Adjust motor speed">
+              <div class="speed-steps">
+                <button type="button" class="secondary" data-speed-step="-1" aria-label="Decrease speed by 1 percentage point">−1</button>
+                <button type="button" class="secondary" data-speed-step="-5" aria-label="Decrease speed by 5 percentage points">−5</button>
+              </div>
+              <div class="speed-value"><output id="speed-value">0</output><span>% motor speed</span></div>
+              <div class="speed-steps">
+                <button type="button" class="secondary" data-speed-step="1" aria-label="Increase speed by 1 percentage point">+1</button>
+                <button type="button" class="secondary" data-speed-step="5" aria-label="Increase speed by 5 percentage points">+5</button>
+              </div>
+            </div><label class="sr-only" for="speed">Motor speed</label><input id="speed" type="range" min="0" max="100" value="0"><div class="range-labels"><span>0%</span><span>50%</span><span>100%</span></div><div class="momentary-valves" role="group" aria-label="Momentary valve controls"><button id="hold-minus-open" data-valve-hold="minus" type="button" class="secondary">Hold − open</button><button id="hold-plus-open" data-valve-hold="plus" type="button" class="secondary">Hold + open</button></div><p class="momentary-help muted">Hold to open one valve. Release to restore its control.</p><div class="card-footer"><span id="confirmed-speed">Confirmed: 0%</span><button class="text-button" data-return="speed">Return to script</button></div></article>
           <article class="card valve-card combined-valves"><div class="card-top"><h3>Valves</h3></div><div id="live-valves"></div><p class="muted">Choose the complete valve state. + and − identify the two valves. Selecting a state takes over both.</p><div class="valve-status"><span>Valve + · <span id="owner-plus" class="owner">Manual</span></span><span id="confirmed-plus">Confirmed: closed</span><button class="text-button" data-return="plus">Return + to script</button></div><div class="valve-status"><span>Valve − · <span id="owner-minus" class="owner">Manual</span></span><span id="confirmed-minus">Confirmed: closed</span><button class="text-button" data-return="minus">Return − to script</button></div></article>
         <article class="card builtin-card"><div class="card-top"><div><h3>Device scripts</h3><p>Built into your VacuGlide</p></div><span class="pill">Built in</span></div><div class="button-row"><label class="sr-only" for="builtin-select">Built-in script</label><select id="builtin-select"></select><button id="play-builtin" class="secondary">Play script</button></div><p class="small muted">Selecting a script closes both valves. Manual speed replaces script playback.</p></article></div><div class="lower-grid"><article class="card activity-card"><div class="card-top"><h3>Session activity</h3><button class="text-button" data-view="diagnostics">View diagnostics</button></div><div id="recent-log" class="recent-log"></div></article></div>
       <p class="footnote">Keep your browser open and computer awake. Device timing and physical vacuum release still need verification.</p>
@@ -57,7 +68,7 @@
       <div id="script-workspace" class="script-workspace">
 <aside id="view-library" class="library-panel" aria-label="Script library" hidden><div class="section-heading"><div><h2>Script library</h2><p>Saved on this computer.</p></div><div class="button-row"><button id="close-library" class="text-button" type="button">Close library</button><button id="import-library" class="secondary">Import</button><button id="export-library" class="primary">Export library</button></div></div><input id="file-import" type="file" accept=".funscript,.json,application/json" hidden><div id="library-grid" class="library-grid"></div></aside>
         <article id="pattern-editor" class="editor-card">
-<div class="editor-header"><div><div class="title-line"><button id="toggle-library" class="secondary" aria-expanded="false" aria-controls="view-library">Library <span id="library-count" class="count">0</span></button><button id="funscript-toggle" class="secondary" type="button">Funscript import</button><button id="generate-toggle" class="secondary" aria-controls="generator" aria-expanded="false">Generator</button><label class="sr-only" for="pattern-name">Script name</label><input id="pattern-name" value="Untitled script" maxlength="100"><span id="dirty" class="pill">Unsaved</span></div></div><div id="editor-actions" class="button-row"><button id="new-pattern" class="secondary">New</button><button id="undo-curve" class="secondary" disabled>Undo</button><button id="redo-curve" class="secondary" disabled>Redo</button><button id="save-pattern" class="primary">Save script</button></div></div>
+<div class="editor-header"><div><div class="title-line"><button id="toggle-library" class="secondary" aria-expanded="false" aria-controls="view-library">Library <span id="library-count" class="count">0</span></button><button id="funscript-toggle" class="secondary" type="button">Funscript import</button><button id="generate-toggle" class="secondary" aria-controls="generator" aria-expanded="false">Generator</button><label class="sr-only" for="pattern-name">Script name</label><input id="pattern-name" value="Untitled script" maxlength="100"><span id="dirty" class="pill">Unsaved</span></div></div><div id="editor-actions" class="button-row"><button id="new-pattern" class="secondary">New</button><button id="undo-curve" class="secondary" disabled>Undo</button><button id="redo-curve" class="secondary" disabled>Redo</button><button id="share-script" class="secondary" title="Export only the playable tracks with a generic name">Share copy</button><button id="save-pattern" class="primary">Save script</button></div></div>
 <section id="funscript-importer" class="funscript-importer" aria-label="Funscript import" hidden></section><section id="script-media-panel" class="script-media-panel" hidden><div class="button-row"><button id="reopen-funscript" type="button" class="secondary">Reopen import settings</button><span class="small muted">Reconversion makes a new copy; your curve edits stay in this script.</span></div><details><summary>Linked reference video</summary><div id="script-media-slot"></div></details></section><section id="generator" class="generator-workspace" aria-label="Script generator" hidden>
 <div class="generator-heading"><div><h2>Script generator</h2><p>Generate variations, review the preview, then open your choice in the editor.</p></div><button id="generator-back" class="secondary">Back to editor</button></div>
 <p id="generator-lock" class="editing-notice" hidden>Stop playback and recording to generate or open a script.</p>
@@ -145,7 +156,7 @@
             <div class="timeline-workspace">
               <div id="script-navigation"></div>
 <div class="script-level-control"><label for="level-offset">Level offset <output id="level-offset-value">0 pp</output></label><input id="level-offset" type="range" min="-50" max="50" step="1" value="0" aria-label="Level offset (percentage points)"><button id="reset-level-offset" class="text-button">Reset</button><span id="script-output" class="mono" aria-live="off">Requested 0%</span></div>
-<div class="curve-legend"><span class="base-legend">Editable script</span><span class="offset-legend">Offset target</span></div>
+<div class="curve-legend"><span class="base-legend">Editable script</span><span class="offset-legend">Offset target</span><label class="inline-label" title="Motor-only estimate. Valve commands and network delays can slow delivery. Zoom in for finer timing."><input type="checkbox" id="show-pacing">Estimated commands <output id="pace-summary"></output></label></div>
 <div id="timeline-container" class="timeline-container"><svg id="timeline" viewBox="0 0 1000 370" preserveAspectRatio="none" role="img" aria-label="Speed curve graph with draggable anchors and Bézier handles. Valve timing lanes below share the same visible time range. Select a keyframe to edit its time, speed, and handles in the Selection panel."></svg></div>
               <div id="valve-editor" class="valve-editor"></div>
               <div class="editor-bottom"><p>Click to add keyframes. Drag keys or handles to adjust. Middle-drag to pan.</p><span id="point-count"></span></div>
@@ -178,15 +189,45 @@
 <div class="mapping-form">
 <label data-map-option="valve">Valve behavior<select id="mapping-mode"><option value="toggle">Toggle on press</option><option value="hold">Open while held</option></select></label>
 <label data-map-option="step" hidden>Step (pp per press)<input id="mapping-step" type="number" min="-100" max="100" step="1" value="5" data-tooltip="Signed percentage-point change per press. Use −5 to decrease or +5 to increase. Zero is not allowed."></label>
+<label data-map-option="knob">Speed control<select id="knob-mode"><option value="absolute">Position · match speed</option><option value="relative">Endless knob · clockwise resumes</option></select></label>
+<label data-map-option="relative">Step per click (%)<input type="number" id="knob-step" min="1" max="100" value="2"></label>
 <label data-map-option="speed">Min speed (%)<input id="mapping-min" type="number" min="0" max="100" value="0"></label>
 <label data-map-option="speed">Max speed (%)<input id="mapping-max" type="number" min="0" max="100" value="100"></label>
 <label data-map-option="axis">Axis dead zone<input id="mapping-deadzone" type="number" min="0" max="0.4" step="0.01" value="0.08"></label>
 <label class="inline-label" data-map-option="analog"><input id="mapping-invert" type="checkbox"> Invert</label>
-<button id="learn" class="primary">Learn input</button><button id="save-mapping-options" class="secondary" hidden>Save binding options</button><button id="cancel-learn" class="secondary" hidden>Cancel</button></div>
+<button type="button" class="secondary" id="calibrate" hidden>Calibrate range</button><button type="button" class="primary" id="finish-calibration" hidden>Save range</button>
+<button type="button" class="secondary" id="test-knob" hidden>Test knob</button><button id="learn" class="primary">Learn input</button><button id="save-mapping-options" class="secondary" hidden>Save binding options</button><button id="cancel-learn" class="secondary" hidden>Cancel</button></div>
 <p id="learn-status" class="learning-status" role="status">Choose + to add a binding, or click a binding to replace it. Escape cancels learning.</p>
 <div id="mapping-conflict" class="mapping-conflict" hidden><p id="mapping-conflict-text"></p><button id="move-binding" class="primary">Move binding</button><button id="cancel-conflict" class="secondary">Cancel</button></div>
 </div><div id="mappings-list" class="bindings-scroll"></div>
-<p class="small muted optional-help">Keyboard works outside text fields while the app has focus. MIDI CC uses absolute values. Learning consumes the gesture before controls become live again.</p></article><article class="card settings-card"><h3>Command pacing</h3><p>Minimum spacing between ordinary API requests. This is separate from pattern rate; the API's actual limit is unverified. Rapid updates are coalesced to the latest value.</p><label class="inline-label">Minimum interval (ms)<input id="command-interval" type="number" min="100" max="2000" step="50" value="500"></label><button id="save-pacing" class="secondary">Save pacing</button><p class="small muted">Stop takes priority. Fast valve transitions may be skipped if delivery cannot keep up. Device timing is not guaranteed.</p></article></section><section id="view-diagnostics" class="view" hidden><nav class="settings-nav" aria-label="Settings pages"><button class="secondary" data-view="settings">Input settings</button><button class="secondary" data-view="diagnostics">Diagnostics</button><button class="text-button" data-back-workspace>Back to workspace</button></nav><div class="section-heading"><div><h2>Session diagnostics</h2><p>Measure browser behavior before relying on live playback.</p></div><button id="export-diagnostics" class="secondary">Export report</button></div><div class="diagnostic-grid"><article class="card"><span class="eyebrow">Last api round trip</span><div id="latency" class="metric"> to </div><p>Simulator delay is not API latency.</p></article><article class="card"><span class="eyebrow">Largest playback tick gap</span><div id="max-gap" class="metric">0 ms</div><p>Gaps over 1,500 ms halt playback.</p></article><article class="card"><span class="eyebrow">Pending commands</span><div id="queue-count" class="metric">0</div><p>Latest values replace obsolete queued values.</p></article></div><article class="card settings-card"><h3>Background timing check</h3><p>In the simulator, play a looping pattern and switch tabs or minimize the window for more than five minutes. Return and inspect the tick gap and activity log. Repeat with live hardware yourself to measure actual valve and motor response.</p><div class="button-row"><button id="simulate-loss" class="secondary">Simulate connection loss</button></div><p id="state-age" class="small muted">No state read yet.</p><pre id="device-state">{}</pre></article><article class="card settings-card"><h3>Activity log</h3><div id="diagnostics-log" class="diagnostics-log" role="log" aria-label="Activity log"></div></article></section>
+<p class="small muted optional-help">Keyboard works outside text fields while the app has focus. For a relative MIDI speed control, choose Endless knob and test the step size before saving. Learning consumes the gesture before controls become live again.</p></article><article class="card settings-card">
+<h3>Motor limits</h3>
+<div class="button-row"><label>Maximum speed (%)<input type="number" id="speed-limit" min="1" max="100" step="1"></label>
+<label>Session timer (minutes)<input type="number" id="session-minutes" min="0" max="1440" step="1"></label>
+<button id="save-limits" class="primary">Save limits</button></div>
+<p class="small muted">100% removes the cap. Built-in scripts can exceed it and require confirmation. The timer starts with motor activity or playback and requests Stop when time runs out. Set 0 minutes to disable it. Keep the app open and connected.</p>
+</article>
+<article class="card settings-card">
+<h3>Backups and recovery</h3>
+<p>Include saved scripts, sequences, controller bindings and preferences. Backups contain project filenames and exclude device tokens. Use Share copy in Scripts to export only the playable tracks.</p>
+<div class="button-row"><button id="backup" class="secondary">Download backup</button><button id="restore" class="secondary">Restore backup</button><input id="restore-file" type="file" accept=".json" hidden></div>
+<h4>Script drafts</h4><p class="small muted">Unsaved script edits are stored locally every three seconds. Recover opens a new copy.</p>
+<div class="button-row"><select id="drafts" aria-label="Recovery snapshots"></select><button id="recover" class="secondary">Recover</button><button id="discard-draft" class="text-button">Delete snapshot</button></div>
+</article>
+<article class="card settings-card"><h3>Command pacing</h3><p>Minimum spacing between ordinary API requests. This is separate from pattern rate; the API's actual limit is unverified. Rapid updates are coalesced to the latest value.</p><label class="inline-label">Minimum interval (ms)<input id="command-interval" type="number" min="100" max="2000" step="50" value="500"></label><button id="save-pacing" class="secondary">Save pacing</button><p class="small muted">Stop takes priority. Fast valve transitions may be skipped if delivery cannot keep up. Device timing is not guaranteed.</p></article></section><section id="view-diagnostics" class="view" hidden><nav class="settings-nav" aria-label="Settings pages"><button class="secondary" data-view="settings">Input settings</button><button class="secondary" data-view="diagnostics">Diagnostics</button><button class="text-button" data-back-workspace>Back to workspace</button></nav><div class="section-heading"><div><h2>Session diagnostics</h2><p>Measure browser behavior before relying on live playback.</p></div><button id="export-diagnostics" class="secondary">Export report</button></div><div class="diagnostic-grid"><article class="card"><span class="eyebrow">Last api round trip</span><div id="latency" class="metric"> to </div><p>Simulator delay is not API latency.</p></article><article class="card"><span class="eyebrow">Largest playback tick gap</span><div id="max-gap" class="metric">0 ms</div><p>Gaps over 1,500 ms halt playback.</p></article><article class="card"><span class="eyebrow">Pending commands</span><div id="queue-count" class="metric">0</div><p>Latest values replace obsolete queued values.</p></article></div><article class="card settings-card command-history">
+  <div class="history-heading">
+    <h3>Command history</h3>
+    <select id="history-filter" aria-label="Filter by control"><option value="">All controls</option><option value="speed">Motor</option><option value="plus">Valve +</option><option value="minus">Valve −</option></select>
+    <label class="inline-label"><input type="checkbox" id="history-pause" autocomplete="off">Freeze view</label>
+    <button id="history-clear" class="secondary">Clear history</button>
+  </div>
+  <p id="history-summary" class="small muted"></p>
+  <div class="history-scroll" tabindex="0" role="region" aria-label="Recent motor and valve requests">
+    <table><thead><tr><th>Time</th><th>Source</th><th>Control</th><th>Requested</th><th>Reported</th><th>Queue wait</th><th>Round trip</th><th>Result</th></tr></thead><tbody id="history-rows"></tbody></table>
+  </div>
+  <p id="history-note" class="small muted">Newest 12 shown. Export report includes up to 200 requests from this connection. Stop, Release and built-in script commands are excluded. Skipped requests were replaced or cancelled before sending. Reported values come from the simulator or device reply and cannot verify physical movement.</p>
+</article>
+<article class="card settings-card"><h3>Background timing check</h3><p>In the simulator, play a looping pattern and switch tabs or minimize the window for more than five minutes. Return and inspect the tick gap and activity log. Repeat with live hardware yourself to measure actual valve and motor response.</p><div class="button-row"><button id="simulate-loss" class="secondary">Simulate connection loss</button></div><p id="state-age" class="small muted">No state read yet.</p><pre id="device-state">{}</pre></article><article class="card settings-card"><h3>Activity log</h3><div id="diagnostics-log" class="diagnostics-log" role="log" aria-label="Activity log"></div></article></section>
     <section class="transport" aria-label="Playback controls">
       <div class="transport-status"><span id="playback-status">Idle</span><span id="time-display" class="mono"></span><span id="input-pickup" class="input-pickup small muted" role="status" hidden></span></div>
       <div class="transport-buttons"><div class="transport-play-group"><div class="transport-valves" role="group" aria-label="Valve controls"><button id="transport-hold-minus-open" data-valve-hold="minus" type="button" class="secondary transport-valve-hold" aria-pressed="false" data-state="unknown" aria-label="Hold Valve − open. Valve −: state unknown"><span class="valve-marker" aria-hidden="true">−</span><span class="valve-hold-copy"><span>Hold − open</span><span id="valve-status-minus" class="valve-hold-status">Unknown</span></span></button><button id="transport-hold-plus-open" data-valve-hold="plus" type="button" class="secondary transport-valve-hold" aria-pressed="false" data-state="unknown" aria-label="Hold Valve + open. Valve +: state unknown"><span class="valve-marker" aria-hidden="true">+</span><span class="valve-hold-copy"><span>Hold + open</span><span id="valve-status-plus" class="valve-hold-status">Unknown</span></span></button></div><button id="play" class="primary">Play script</button></div><button id="stop" class="stop-button">Stop, keep valves</button><button id="release" class="secondary">Stop &amp; open valves</button><div class="quick-set-control"><button id="quick-set" class="secondary" aria-pressed="false" title="Latch motor speed; press again to return to the script at its current position">Quick set 1</button><label class="quick-set-value"><span class="sr-only">Quick set speed (%)</span><input id="quick-set-speed" type="number" min="0" max="100" step="1" value="11"><span aria-hidden="true">%</span></label></div><div class="quick-set-control"><button id="quick-set-2" class="secondary" aria-pressed="false">Quick set 2</button><label class="quick-set-value"><span class="sr-only">Quick set 2 speed (%)</span><input id="quick-set-speed-2" type="number" min="0" max="100" step="1" value="25"><span aria-hidden="true">%</span></label></div></div>
@@ -194,5 +235,28 @@
     </section>
   </main>
   <div id="toast" class="toast" role="status" hidden></div>
+<dialog id="knob-preview" class="layout-dialog" aria-labelledby="knob-title">
+  <h2 id="knob-title">Test endless knob</h2>
+  <p class="muted" id="knob-instructions"></p>
+  <div class="knob-readout">
+    <output id="knob-value">0%</output>
+    <div id="knob-limits"></div>
+    <meter id="knob-meter" min="0" max="100" value="0" aria-label="Preview motor speed"></meter>
+  </div>
+  <div class="knob-turns">
+    <button class="secondary" id="knob-down">↶ Counterclockwise</button>
+    <button class="secondary" id="knob-up">↷ Clockwise</button>
+  </div>
+  <p id="knob-feedback" role="status"></p>
+  <section id="fast-turns" hidden aria-label="Fast turn recognition">
+    <p id="fast-guide"></p>
+    <div class="button-row">
+      <button id="fast-next" class="secondary">Learn fast turns</button>
+      <button id="fast-cancel" class="text-button" hidden>Cancel</button>
+      <button id="fast-clear" class="text-button" hidden>Forget fast turns</button>
+    </div>
+  </section>
+  <div class="button-row"><button class="secondary" id="knob-reset">Reset to zero</button><button class="primary" id="knob-finish">Finish test</button></div>
+</dialog>
 </body>
 </html>

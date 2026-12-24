@@ -15,19 +15,32 @@ export class MediaLink {
   select(file){if(this.engine.playing||this.engine.stopping||this.engine.recording)throw Error('Stop before changing video.');if(this.url)URL.revokeObjectURL(this.url);this.message='';this.url=URL.createObjectURL(file);this.video.src=this.url;this.onInvalidate();}
   position(){return Math.max(0,(this.video.currentTime-this.settings.start)*1000+this.settings.offset);}
   async seek(time){if(Math.abs(this.video.currentTime-time)<.025)return;this.internalSeek=true;try{await new Promise((resolve,reject)=>{let timer;const done=()=>{clearTimeout(timer);this.video.removeEventListener('seeked',done);resolve();};this.video.addEventListener('seeked',done);timer=setTimeout(()=>{this.video.removeEventListener('seeked',done);reject(Error('Video seek did not finish. Press Play to try again.'));},5000);this.video.currentTime=time;});}finally{this.internalSeek=false;}}
-  async start(pattern,settings){
+  async start(pattern,settings,cursor){
     if(!this.video.src||!Number.isFinite(this.video.duration))throw Error('Select a local video and wait for its duration to load.');
     if(this.engine.playing||this.engine.stopping||this.engine.recording)throw Error('Stop the current test first.');
     if(!this.engine.connected)throw Error('Connect before starting a linked test.');
     if(settings.start<0||settings.end>this.video.duration+.05||settings.end<=settings.start)throw Error('Choose an interval inside the video.');
     this.engine.checkTiming(pattern);this.message='';this.settings={...settings};const serial=++this.serial;this.suspended=true;this.starting=true;this.engine.transport=this;
     try {
-    const at=this.video.currentTime;if(at<settings.start||at>=settings.end)await this.seek(settings.start);
-    this.video.playbackRate=this.engine.rate;
-    await this.video.play();if(serial!==this.serial){this.video.pause();return;}
-    this.active=true;this.starting=false;this.suspended=false;this.engine.transport=this;this.engine.externalClock=()=>this.read();
-    try{this.engine.load(pattern);this.engine.start(Math.min(pattern.duration-1,this.position()));}catch(error){this.stopped();throw error;}
-    } catch(error) { this.stopped(); throw error; }
+      if (cursor !== undefined) await this.seek(cursor);
+      else if (this.video.currentTime < settings.start || this.video.currentTime >= settings.end) await this.seek(settings.start);
+      if (serial !== this.serial || this.engine.transport !== this) return;
+      this.video.playbackRate = this.engine.rate;
+      await this.video.play();
+      if (serial !== this.serial) {
+        if (!this.active && !this.starting) this.video.pause();
+        return;
+      }
+      this.active = true;
+      this.starting = this.suspended = false;
+      this.engine.externalClock = () => this.read();
+      this.engine.load(pattern);
+      this.engine.start(Math.min(pattern.duration - 1, this.position()));
+    } catch (error) {
+      if (serial !== this.serial) return;
+      this.stopped();
+      throw error;
+    }
   }
   read(){
     if(!this.active||this.suspended)return null;

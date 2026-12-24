@@ -10,6 +10,7 @@ import tempfile
 import zipfile
 
 ROOT = Path(__file__).resolve().parent.parent
+LICENSE = (ROOT / 'LICENSE').read_bytes()
 NOTICES = (ROOT / 'docs' / 'THIRD_PARTY_NOTICES.txt').read_bytes()
 VERSION = json.loads((ROOT / 'package.json').read_text())['version']
 DIST = ROOT / 'dist'
@@ -112,6 +113,7 @@ def publish_linux(binary, version=VERSION, dist=DIST):
     folder.mkdir(exist_ok=True)
     atomic_file(folder / 'VacuMate', binary, True)
     atomic_file(folder / 'START HERE.txt', GUIDE.encode())
+    atomic_file(folder / 'LICENSE', LICENSE)
     atomic_file(folder / 'THIRD PARTY NOTICES.txt', NOTICES)
     atomic_file(folder / 'Start VacuMate.desktop', DESKTOP.encode(), True)
     atomic_file(dist / 'run-latest.sh', RUN_LATEST, True)
@@ -154,6 +156,7 @@ def main():
             with zipfile.ZipFile(target, 'w') as archive:
                 archive_file(archive, f'{stem}/{binary_name}', binary.read_bytes(), True)
                 archive_file(archive, f'{stem}/START HERE.txt', GUIDE.encode())
+                archive_file(archive, f'{stem}/LICENSE', LICENSE)
                 archive_file(archive, f'{stem}/THIRD PARTY NOTICES.txt', NOTICES)
                 if system == 'linux':
                     archive_file(archive, f'{stem}/Start VacuMate.desktop', DESKTOP.encode(), True)

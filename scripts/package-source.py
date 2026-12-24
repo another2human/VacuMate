@@ -16,7 +16,7 @@ def package_source():
     # Explicit roots and extensions prevent accidental inclusion of credentials,
     # browser data, Git history, caches, personal exports, and planning documents.
     files = [ROOT / name for name in (
-        'README.md', 'index.html', 'styles.css', 'package.json', 'server.mjs',
+        'LICENSE', '.github/workflows/verify.yml', 'README.md', 'index.html', 'styles.css', 'package.json', 'server.mjs',
         'go.mod', 'go.sum', 'launcher.go', 'launcher_test.go', 'lifecycle.go', 'lifecycle_test.go', 'package-lock.json', '.gitignore', 'docs/SHUTDOWN.md',
         'docs/DEVICE_TESTING.md', 'docs/FUNSCRIPT_IMPORT.md', 'docs/THIRD_PARTY_NOTICES.txt',
         'docs/USER_GUIDE.md', 'docs/screenshots/live-control.png', 'docs/screenshots/scripts.png',

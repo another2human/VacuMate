@@ -69,7 +69,7 @@ const HELP = {
   'show-tooltips': 'Show help on hover or keyboard focus. Your preference is remembered on this computer.',
   'submit-connection': 'Connect using the entered or saved code. Connecting reads device state; use Play or live controls to start movement.',
   'saved-connection-codes': 'Select a code remembered after a successful connection. Selection fills the code without connecting.',
-  'device-token': 'Enter your device connection code. Successful codes are saved in this browser on this computer.',
+  'device-token': 'Enter your device connection code. Select Remember to save the code in this browser after connecting.',
   'level-offset': 'Shift automated motor speed by −50 to +50 percentage points. Exact 0% sections stay stopped. The offset resets when another script is loaded.',
   'quick-set-2': 'Pause playback at Quick set 2 speed. Switching presets keeps clocks paused and valves held; press the active preset again to resume.',
   'quick-set': 'Pause script time and hold current valves while using the selected speed. Press again to resume the script; the main speed slider cancels Quick set.',

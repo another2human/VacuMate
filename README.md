@@ -6,12 +6,14 @@ A local browser app for controlling VacuGlide 2 and creating custom scripts.
 
 ## Features
 
-- Live motor speed and independent valve controls
+- Live motor speed with ±1 and ±5 percentage-point controls and independent valves
 - Script editor with Bézier curves, valve tracks, and live level shift
 - Pattern generators and funscript import
 - Sequencer with repeats, pauses, and smooth transitions
 - Experimental rhythm, timing, and intensity tools
-- Keyboard, MIDI, and gamepad bindings
+- Keyboard, MIDI and gamepad bindings with guided endless knob setup
+- Motor speed limits, session timer and estimated command overlay
+- Local backups, script draft recovery and private sharing copies
 - Recording, local libraries, JSON import/export, and linked local video
 - Simulator mode for trying the app without a device
 
@@ -39,3 +41,7 @@ Start in the simulator, or choose Live mode and enter your device token.
 ![Script editor with speed curve and valve tracks](docs/screenshots/scripts.png)
 
 [User guide](docs/USER_GUIDE.md) · [Funscript import](docs/FUNSCRIPT_IMPORT.md) · [Device testing](docs/DEVICE_TESTING.md)
+
+## License
+
+VacuMate uses the [MIT License](LICENSE). See the [third-party notices](docs/THIRD_PARTY_NOTICES.txt) for bundled components.
